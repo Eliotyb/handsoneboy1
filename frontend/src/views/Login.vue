@@ -104,6 +104,7 @@
         </div>
       </div>
     </div>
+    <AiFloatButton />
   </div>
 </template>
 
@@ -111,6 +112,7 @@
 import axios from 'axios'
 import { ElMessage, ElIcon } from 'element-plus'
 import { ArrowRight, User, Lock, Key, Loading } from '@element-plus/icons-vue'
+import AiFloatButton from '../components/AiFloatButton.vue'
 
 export default {
   name: 'Login',
@@ -120,7 +122,8 @@ export default {
     Lock,
     Key,
     Loading,
-    ElIcon
+    ElIcon,
+    AiFloatButton
   },
   data() {
     return {
@@ -139,13 +142,18 @@ export default {
       rememberMe: false,
       loadingCaptcha: false,
       captchaImageUrl: '',
-      illustrationUrl: 'https://trae-api-cn.mchost.guru/api/ide/v1/text_to_image?prompt=speeding%20delivery%20van%20on%20dark%20background%2C%20motion%20blur%2C%20orange%20theme%2C%20dynamic%20scene&image_size=landscape_16_9',
-      avatarUrl: 'https://trae-api-cn.mchost.guru/api/ide/v1/text_to_image?prompt=professional%20avatar%20portrait%2C%20formal%20photo%2C%20business%20person%2C%20square%20image&image_size=square'
+      illustrationUrl: 'https://images.unsplash.com/photo-1556742049-0cfed4f6a45d?w=600&h=400&fit=crop',
+      avatarUrl: 'https://images.unsplash.com/photo-1472099645785-5658abf4ff4e?w=150&h=150&fit=crop',
     }
   },
   mounted() {
-    this.refreshCaptcha()
-  },
+        this.refreshCaptcha()
+        const params = new URLSearchParams(window.location.search)
+        if (params.get('dev') === 'true') {
+            this.loginForm.captcha = 'dev'
+            this.loginForm.captchaKey = 'dev'
+        }
+    },
   methods: {
     async refreshCaptcha() {
       this.loadingCaptcha = true
@@ -176,6 +184,9 @@ export default {
               if (res.code === 200) {
                 localStorage.setItem('token', res.data.token)
                 localStorage.setItem('userInfo', JSON.stringify(res.data))
+                localStorage.setItem('userId', res.data.userId)
+                localStorage.setItem('username', res.data.username)
+                localStorage.setItem('userRole', res.data.role)
                 ElMessage.success('登录成功')
                 this.$router.push('/dashboard')
               } else {

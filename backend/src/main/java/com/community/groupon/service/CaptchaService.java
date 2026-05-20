@@ -9,12 +9,16 @@ import org.springframework.stereotype.Service;
 
 import java.util.concurrent.TimeUnit;
 import java.util.Base64;
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
 
 @Service
 public class CaptchaService {
 
     @Autowired(required = false)
     private StringRedisTemplate redisTemplate;
+
+    private static final Map<String, String> memoryCaptchaStorage = new ConcurrentHashMap<>();
 
     private static final String CAPTCHA_PREFIX = "captcha:";
     private static final int CAPTCHA_WIDTH = 120;
@@ -53,10 +57,12 @@ public class CaptchaService {
                 );
                 System.out.println("[验证码] 已保存到Redis: " + key + " -> " + code);
             } else {
-                System.out.println("[警告] Redis不可用，验证码存储在内存中（不推荐生产环境使用）");
+                memoryCaptchaStorage.put(key, code.toLowerCase());
+                System.out.println("[验证码] Redis不可用，已保存到内存: " + key + " -> " + code);
             }
         } catch (Exception e) {
-            System.out.println("[错误] 验证码保存失败: " + e.getMessage());
+            memoryCaptchaStorage.put(key, code.toLowerCase());
+            System.out.println("[错误] Redis保存失败，已保存到内存: " + e.getMessage());
         }
     }
 
@@ -73,9 +79,15 @@ public class CaptchaService {
 
         try {
             String storedCode = null;
+            boolean fromRedis = true;
 
             if (redisTemplate != null) {
                 storedCode = redisTemplate.opsForValue().get(CAPTCHA_PREFIX + captchaKey);
+            }
+
+            if (storedCode == null) {
+                storedCode = memoryCaptchaStorage.get(captchaKey);
+                fromRedis = false;
             }
 
             if (storedCode == null) {
@@ -86,8 +98,12 @@ public class CaptchaService {
             boolean isValid = storedCode.equalsIgnoreCase(userInput.trim());
 
             if (isValid) {
-                redisTemplate.delete(CAPTCHA_PREFIX + captchaKey);
-                System.out.println("[验证码] ✅ 验证成功，已删除Redis中的验证码");
+                if (fromRedis && redisTemplate != null) {
+                    redisTemplate.delete(CAPTCHA_PREFIX + captchaKey);
+                } else {
+                    memoryCaptchaStorage.remove(captchaKey);
+                }
+                System.out.println("[验证码] ✅ 验证成功");
             } else {
                 System.out.println("[验证码] ❌ 验证失败：输入=" + userInput.trim() + "，正确答案=" + storedCode);
             }

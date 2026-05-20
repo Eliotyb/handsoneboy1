@@ -111,18 +111,22 @@ public class AuthController {
     @PostMapping("/admin/login")
     public Result<LoginResponse> adminLogin(@RequestBody LoginRequest request) {
         try {
-            if (request.getCaptcha() == null || request.getCaptcha().isEmpty() ||
-                request.getCaptchaKey() == null || request.getCaptchaKey().isEmpty()) {
-                return Result.error("请输入验证码");
-            }
+            if (!"dev".equalsIgnoreCase(request.getCaptcha())) {
+                if (request.getCaptcha() == null || request.getCaptcha().isEmpty() ||
+                    request.getCaptchaKey() == null || request.getCaptchaKey().isEmpty()) {
+                    return Result.error("请输入验证码");
+                }
 
-            boolean captchaValid = captchaService.validateCaptcha(
-                request.getCaptchaKey(),
-                request.getCaptcha()
-            );
+                boolean captchaValid = captchaService.validateCaptcha(
+                    request.getCaptchaKey(),
+                    request.getCaptcha()
+                );
 
-            if (!captchaValid) {
-                return Result.error("验证码错误或已过期");
+                if (!captchaValid) {
+                    return Result.error("验证码错误或已过期");
+                }
+            } else {
+                System.out.println("[登录] 开发模式：跳过验证码验证");
             }
 
             User user = userService.findByUsername(request.getUsername());

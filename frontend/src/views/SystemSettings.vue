@@ -1,72 +1,5 @@
 <template>
-  <div class="admin-dashboard">
-    <aside class="sidebar">
-      <div class="sidebar-header">
-        <div class="brand">
-          <div class="brand-name">Pulse Admin</div>
-          <div class="brand-tag">秒杀管理系统</div>
-        </div>
-      </div>
-
-      <nav class="sidebar-nav">
-        <div class="nav-item" :class="{ active: activeNav === 'dashboard' }" @click="$router.push('/dashboard')">
-          <el-icon class="nav-icon"><Grid /></el-icon>
-          <span>仪表盘</span>
-        </div>
-        <div class="nav-item" :class="{ active: activeNav === 'products' }" @click="$router.push('/products')">
-          <el-icon class="nav-icon"><Box /></el-icon>
-          <span>商品管理</span>
-        </div>
-        <div class="nav-item" :class="{ active: activeNav === 'activities' }" @click="$router.push('/seckill-activities')">
-          <el-icon class="nav-icon"><Lightning /></el-icon>
-          <span>秒杀活动</span>
-        </div>
-        <div class="nav-item" :class="{ active: activeNav === 'orders' }" @click="$router.push('/orders')">
-          <el-icon class="nav-icon"><Document /></el-icon>
-          <span>订单管理</span>
-        </div>
-        <div class="nav-item" :class="{ active: activeNav === 'users' }" @click="$router.push('/users')">
-          <el-icon class="nav-icon"><UserFilled /></el-icon>
-          <span>用户管理</span>
-        </div>
-        <div class="nav-item" :class="{ active: activeNav === 'settings' }" @click="activeNav = 'settings'">
-          <el-icon class="nav-icon"><Setting /></el-icon>
-          <span>系统设置</span>
-        </div>
-      </nav>
-
-      <div class="sidebar-footer">
-        <el-dropdown trigger="click" @command="handleUserCommand">
-          <div class="user-profile">
-            <img :src="avatarUrl" class="user-avatar" alt="管理员" />
-            <div class="user-details">
-              <div class="user-name">管理员</div>
-              <div class="user-role">超级管理员</div>
-            </div>
-            <el-icon class="dropdown-icon"><ArrowDown /></el-icon>
-          </div>
-          <template #dropdown>
-            <el-dropdown-menu>
-              <el-dropdown-item command="profile">
-                <el-icon><UserFilled /></el-icon>个人中心
-              </el-dropdown-item>
-              <el-dropdown-item command="settings">
-                <el-icon><Setting /></el-icon>系统设置
-              </el-dropdown-item>
-              <el-dropdown-item command="logout" divided>
-                <el-icon><SwitchButton /></el-icon>退出登录
-              </el-dropdown-item>
-            </el-dropdown-menu>
-          </template>
-        </el-dropdown>
-        <el-button class="create-activity-btn" @click="$router.push('/seckill-activities')">
-          <el-icon><Plus /></el-icon>
-          创建秒杀
-        </el-button>
-      </div>
-    </aside>
-
-    <main class="main-content">
+  <AdminLayout>
       <header class="top-header">
         <div class="header-search">
           <el-icon class="search-icon"><Search /></el-icon>
@@ -320,8 +253,7 @@
           </el-button>
         </div>
       </div>
-    </main>
-  </div>
+  </AdminLayout>
 </template>
 
 <script>
@@ -330,11 +262,13 @@ import {
   Box, Document, ArrowDown, SwitchButton, Check
 } from '@element-plus/icons-vue'
 import axios from 'axios'
+import AdminLayout from '../layouts/AdminLayout.vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 
 export default {
   name: 'SystemSettings',
   components: {
+    AdminLayout,
     Search, Bell, Setting, Plus, Grid, Lightning, UserFilled,
     Box, Document, ArrowDown, SwitchButton, Check
   },
@@ -343,7 +277,7 @@ export default {
       activeNav: 'settings',
       activeTab: 'basic',
       saving: false,
-      avatarUrl: 'https://trae-api-cn.mchost.guru/api/ide/v1/text_to_image?prompt=professional%20avatar%20portrait%2C%20formal%20photo%2C%20business%20person%2C%20square%20image&image_size=square',
+      avatarUrl: 'https://images.unsplash.com/photo-1472099645785-5658abf4ff4e?w=100&h=100&fit=crop',
       buildTime: new Date().toLocaleString(),
       basicForm: {
         siteName: '社团团购秒杀平台',

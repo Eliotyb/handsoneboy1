@@ -119,6 +119,7 @@
     <div class="decoration-circle circle-2"></div>
     <div class="decoration-line"></div>
   </div>
+  <AiFloatButton />
 </template>
 
 <script>
@@ -127,6 +128,7 @@ import { ElMessage } from 'element-plus'
 import { 
   Lightning, User, Lock, View, Hide, ArrowRight, UserFilled, Key, Loading
 } from '@element-plus/icons-vue'
+import AiFloatButton from '../components/AiFloatButton.vue'
 
 export default {
   name: 'MobileLogin',
@@ -139,7 +141,8 @@ export default {
     ArrowRight,
     UserFilled,
     Key,
-    Loading
+    Loading,
+    AiFloatButton
   },
   data() {
     return {
@@ -193,8 +196,11 @@ export default {
               if (res.code === 200) {
                 localStorage.setItem('token', res.data.token)
                 localStorage.setItem('userInfo', JSON.stringify(res.data))
+                localStorage.setItem('userId', res.data.userId)
+                localStorage.setItem('username', res.data.username)
+                localStorage.setItem('userRole', res.data.role)
                 ElMessage.success('登录成功')
-                this.$router.push('/mobile')
+                this.$router.push('/mobile/profile')
               } else {
                 ElMessage.error(res.message || '登录失败')
                 this.refreshCaptcha()
