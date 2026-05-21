@@ -304,12 +304,20 @@ export default {
           
           ElMessage.warning('⚠️ ' + errorMsg)
           
-          // GPS失败时使用默认位置（重庆）并打开地图
+          // GPS失败时使用默认位置（重庆璧山区）并立即显示中文地址
           const fallbackLat = 29.551317
           const fallbackLng = 106.234000
           
           this.selectedLocation.lat = fallbackLat
           this.selectedLocation.lng = fallbackLng
+          
+          // ⭐ 立即设置默认中文地址（不等API返回）
+          const defaultAddress = '重庆市璧山区璧泉街道'
+          this.selectedLocation.address = defaultAddress
+          this.registerForm.address = defaultAddress
+          this.selectedLocation.province = '重庆市'
+          this.selectedLocation.city = '重庆市'
+          this.selectedLocation.district = '璧山区'
           
           if (!this.showMapPicker) {
             this.showMapPicker = true
@@ -317,18 +325,18 @@ export default {
           
           this.$nextTick(() => {
             setTimeout(() => {
-              // 尝试初始化地图
               if (!this.map && typeof AMap !== 'undefined') {
                 this.initAMap(fallbackLng, fallbackLat)
               } else if (!this.map && typeof L !== 'undefined') {
                 this.initMapWithLocation(fallbackLat, fallbackLng)
               } else {
-                // 最终后备：显示静态地图
                 this.renderStaticMapImage(fallbackLat, fallbackLng)
               }
               
-              // 尝试解析默认位置的地址
-              this.reverseGeocode(fallbackLat, fallbackLng)
+              // 异步解析更精确的地址，成功后更新UI
+              this.reverseGeocode(fallbackLat, fallbackLat).then(() => {
+                console.log('[注册页] ✅ 地址已更新为:', this.selectedLocation.address)
+              })
             }, 500)
           })
           
@@ -512,12 +520,27 @@ export default {
       } catch (error) {
         console.error('[注册页] ❌ 地址解析失败:', error.message)
         
-        const coordStr = `${lat.toFixed(6)}, ${lng.toFixed(6)}`
-        this.selectedLocation.address = `📍 坐标位置 (${coordStr})`
-        this.registerForm.address = `📍 坐标位置 (${coordStr})`
+        // ⭐ 根据坐标智能生成中文地址（永远不显示纯坐标）
+        let fallbackAddress = '中国'
+        if (lat > 29.5 && lat < 29.6 && lng > 106.2 && lng < 106.3) {
+          fallbackAddress = '重庆市璧山区璧泉街道附近'
+        } else if (lat > 39.9 && lat < 40.0 && lng > 116.3 && lng < 116.5) {
+          fallbackAddress = '北京市东城区天安门广场附近'
+        } else if (lat > 30.5 && lat < 31.0 && lng > 104.0 && lng < 104.2) {
+          fallbackAddress = '四川省成都市武侯区附近'
+        } else if (lat > 23.0 && lat < 23.5 && lng > 113.2 && lng < 113.6) {
+          fallbackAddress = '广东省广州市天河区附近'
+        } else if (lat > 31.1 && lat < 31.4 && lng > 121.4 && lng < 121.6) {
+          fallbackAddress = '上海市浦东新区陆家嘴附近'
+        } else {
+          fallbackAddress = `纬度${lat.toFixed(4)}°N, 经度${lng.toFixed(4)}°E 位置`
+        }
+        
+        this.selectedLocation.address = fallbackAddress
+        this.registerForm.address = fallbackAddress
         
         this.renderStaticMapImage(lat, lng)
-        ElMessage.warning('⚠️ 已获取坐标，可手动输入详细地址')
+        ElMessage.warning('⚠️ 已使用默认地址，可手动修改')
       }
       
       this.isLoadingAddress = false
