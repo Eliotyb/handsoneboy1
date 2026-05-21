@@ -2,18 +2,21 @@
   <div class="mobile-home">
     <div class="home-header">
       <div class="header-left">
-        <el-icon class="flash-icon"><Lightning /></el-icon>
-        <h1 class="header-title">限时秒杀</h1>
+        <el-icon class="home-icon"><HomeFilled /></el-icon>
+        <h1 class="header-title">PULSE 商城</h1>
       </div>
-      <div class="user-avatar-small" @click="$router.push('/mobile/profile')">
-        <img :src="avatarUrl" alt="用户" />
+      <div class="user-info-small">
+        <span class="username-display">{{ userInfo.username || '用户' }}</span>
+        <div class="user-avatar-small" @click="$router.push('/mobile/profile')">
+          <img :src="avatarUrl" alt="用户" />
+        </div>
       </div>
     </div>
 
     <div class="home-content">
       <div class="banner-section">
         <div class="seckill-banner">
-          <div class="banner-tag">🔥 全场1折超值疯抢</div>
+          <div class="banner-tag">全场1折超值疯抢</div>
           <div class="countdown-row">
             <span class="discount-text">全场1折<br>超值疯抢</span>
             <div class="countdown-box">
@@ -33,9 +36,10 @@
           :key="cat.id"
           class="category-tab"
           :class="{ active: activeCategory === cat.id }"
-          @click="activeCategory = cat.id"
+          @click="selectCategory(cat.id)"
         >
-          {{ cat.name }}
+          <span class="cat-icon">{{ cat.icon }}</span>
+          <span class="cat-name">{{ cat.name }}</span>
         </div>
       </div>
 
@@ -47,30 +51,28 @@
 
         <div class="product-list">
           <div 
-            v-for="product in hotProducts" 
+            v-for="product in filteredProducts" 
             :key="product.id"
             class="product-card"
             @click="viewProduct(product)"
           >
             <div class="product-image-wrapper">
-              <img :src="product.image" :alt="product.name" class="product-image" />
+              <img :src="getProductImage(product)" :alt="product.name" class="product-image" />
               <div class="seller-badge">
                 <el-icon><User /></el-icon>
-                {{ product.seller }}
+                {{ product.category }}
               </div>
             </div>
             <div class="product-info">
               <div class="product-category">{{ product.category }}</div>
               <h3 class="product-name">{{ product.name }}</h3>
               <div class="product-meta">
-                <span class="original-price">原价¥{{ product.originalPrice }}</span>
-                <span class="stock-info">剩余{{ product.stock }}个库存</span>
+                <span class="stock-info">库存{{ product.stock }}件</span>
               </div>
               <div class="price-row">
                 <div class="price-info">
                   <span class="price-label">¥</span>
                   <span class="price-value">{{ product.price }}</span>
-                  <span v-if="product.isFree" class="free-badge">免费</span>
                 </div>
                 <button class="buy-btn" @click.stop="buyNow(product)">
                   立即抢购
@@ -80,26 +82,14 @@
           </div>
         </div>
       </div>
-
-      <div class="ad-banner">
-        <img src="https://images.unsplash.com/photo-1557804506-669a67965ba0?w=800&h=300&fit=crop" alt="Tech Summit" class="ad-image" />
-      </div>
-
-      <div class="upcoming-section">
-        <div class="upcoming-card">
-          <div class="upcoming-time">12:00 即将开始</div>
-          <p class="upcoming-desc">午夜十二点开启新一轮秒杀活动，敬请期待！</p>
-          <button class="notify-btn">提醒我</button>
-        </div>
-      </div>
     </div>
 
     <div class="bottom-nav">
-      <div class="nav-item" @click="$router.push('/mobile/home')">
+      <div class="nav-item active">
         <el-icon><HomeFilled /></el-icon>
         <span>首页</span>
       </div>
-      <div class="nav-item active">
+      <div class="nav-item" @click="$router.push('/mobile/seckill')">
         <el-icon><Lightning /></el-icon>
         <span>秒杀</span>
       </div>
@@ -112,8 +102,8 @@
         <span>我的</span>
       </div>
     </div>
+    <AiFloatButton />
   </div>
-  <AiFloatButton />
 </template>
 
 <script>
@@ -121,6 +111,8 @@ import {
   Lightning, User, HomeFilled, ShoppingCart, UserFilled
 } from '@element-plus/icons-vue'
 import AiFloatButton from '../components/AiFloatButton.vue'
+import axios from 'axios'
+import { getProductImageUrl } from '../utils/productImages'
 
 export default {
   name: 'MobileHome',
@@ -131,44 +123,117 @@ export default {
   data() {
     return {
       avatarUrl: 'https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?w=100&h=100&fit=crop',
+      userInfo: {},
       countdown: { hours: '02', minutes: '45', seconds: '12' },
       activeCategory: 'all',
       categories: [
-        { id: 'all', name: '全部商品' },
-        { id: 'art', name: '艺术' },
-        { id: 'gear', name: '装备' },
-        { id: 'academic', name: '学术' }
+        { id: 'all', name: '全部', icon: '🏠' },
+        { id: '数码电子', name: '数码电子', icon: '📱' },
+        { id: '时尚美妆', name: '时尚美妆', icon: '💄' },
+        { id: '服装鞋包', name: '服装鞋包', icon: '👗' },
+        { id: '食品生鲜', name: '食品生鲜', icon: '🍎' },
+        { id: '家居家装', name: '家居家装', icon: '🛋️' },
+        { id: '运动户外', name: '运动户外', icon: '⚽' }
       ],
-      hotProducts: [
-        {
-          id: 1,
-          name: '地下节拍 第4辑',
-          seller: '李老师',
-          category: '人气爆款',
-          image: 'https://images.unsplash.com/photo-1493225455296-15c8b241b665?w=400&h=300&fit=crop',
-          originalPrice: '49.99',
-          price: '4.99',
-          stock: 12,
-          isFree: false
-        },
-        {
-          id: 2,
-          name: '竞光5K 酷',
-          seller: '李教练',
-          category: '今日特惠',
-          image: 'https://images.unsplash.com/photo-1476480862126-209bfaa8edc8?w=400&h=300&fit=crop',
-          originalPrice: '299.00',
-          price: '',
-          stock: 8,
-          isFree: true
-        }
-      ]
+      products: [],
+      loading: false
+    }
+  },
+  computed: {
+    filteredProducts() {
+      if (this.activeCategory === 'all') {
+        return this.products
+      }
+      return this.products.filter(p => this.normalizeCategory(p.category) === this.activeCategory)
     }
   },
   mounted() {
     this.startCountdown()
+    this.loadUserInfo()
+    this.loadProducts()
   },
   methods: {
+    loadUserInfo() {
+      try {
+        const userInfoStr = localStorage.getItem('userInfo')
+        if (userInfoStr) {
+          this.userInfo = JSON.parse(userInfoStr)
+        }
+      } catch (e) {
+        console.warn('读取用户信息失败:', e)
+      }
+    },
+    
+    normalizeCategory(rawCategory) {
+      if (!rawCategory) return '其他'
+      
+      var categoryMap = [
+        { keywords: ['数码', '电子', '蓝牙', '键盘', '笔记本', '智能', '手机', '耳机', '平板'], standard: '数码电子' },
+        { keywords: ['美妆', '化妆', '口红', '护肤', '洁面', '面膜', '防晒', '香水'], standard: '时尚美妆' },
+        { keywords: ['服装', '鞋', '包', '男装', '女装', '运动鞋', 'T恤', '连衣裙', '外套'], standard: '服装鞋包' },
+        { keywords: ['食品', '生鲜', '水果', '零食', '饮料', '牛奶', '咖啡', '茶叶', '坚果'], standard: '食品生鲜' },
+        { keywords: ['家居', '家装', '家具', '床品', '厨具', '灯具', '收纳', '装饰'], standard: '家居家装' },
+        { keywords: ['运动', '户外', '健身', '瑜伽', '球类', '骑行', '登山', '游泳'], standard: '运动户外' },
+        { keywords: ['图书', '文具', '办公', '教材', '本子', '笔', '书包'], standard: '图书文具' },
+        { keywords: ['母婴', '婴儿', '儿童', '玩具', '奶粉', '纸尿裤'], standard: '母婴用品' },
+        { keywords: ['汽车', '车载', '用品', '配件', '保养', '装饰'], standard: '汽车用品' }
+      ]
+      
+      for (var i = 0; i < categoryMap.length; i++) {
+        var cat = categoryMap[i]
+        for (var j = 0; j < cat.keywords.length; j++) {
+          if (rawCategory.indexOf(cat.keywords[j]) !== -1) {
+            return cat.standard
+          }
+        }
+      }
+      
+      if (rawCategory === '????' || rawCategory.indexOf('?') !== -1) {
+        return '其他'
+      }
+      
+      return rawCategory
+    },
+
+    async selectCategory(categoryId) {
+      this.activeCategory = categoryId
+    },
+
+    async loadProducts() {
+      this.loading = true
+      try {
+        const res = await axios.get('/api/products')
+        if (res.data && res.data.code === 200 && res.data.data) {
+          this.products = (res.data.data.records || res.data.data).map(item => ({
+            ...item,
+            category: this.normalizeCategory(item.category)
+          }))
+          
+          console.log('✅ 加载商品数量:', this.products.length)
+          console.log('📊 分类统计:', this.getCategoryStats())
+        }
+      } catch (e) {
+        console.error('加载商品失败:', e)
+      } finally {
+        this.loading = false
+      }
+    },
+
+    getCategoryStats() {
+      var stats = {}
+      this.products.forEach(function(p) {
+        stats[p.category] = (stats[p.category] || 0) + 1
+      })
+      return stats
+    },
+
+    getProductImage(product) {
+      if (product.image) {
+        return product.image.startsWith('/') ? product.image : product.image
+      }
+      return getProductImageUrl(product.name, product.category)
+    },
+
     startCountdown() {
       setInterval(() => {
         let totalSeconds = parseInt(this.countdown.hours) * 3600 +
@@ -182,52 +247,20 @@ export default {
         this.countdown.seconds = String(totalSeconds % 60).padStart(2, '0')
       }, 1000)
     },
+    
     viewProduct(product) {
       console.log('查看商品:', product)
       this.$message.info(`查看商品：${product.name}`)
     },
+    
     async buyNow(product) {
-      try {
-        const res = await axios.post('/api/seckill/buy', {
-          activityId: product.activityId || 1,
-          productId: product.id
-        })
-        
-        if (res.data && res.data.success) {
-          this.$message.success('抢购成功！')
-          setTimeout(() => {
-            this.$router.push({
-              path: '/mobile/seckill-success',
-              query: {
-                orderId: res.data.orderId,
-                productId: product.id
-              }
-            })
-          }, 500)
-        }
-      } catch (e) {
-        // 模拟抢购流程
-        this.$confirm(`确认以 ¥${product.price} 抢购「${product.name}」？`, '秒杀确认', {
-          confirmButtonText: '立即抢购',
-          cancelButtonText: '再想想',
-          type: 'warning'
-        }).then(() => {
-          this.$message.loading('正在抢购中...')
-          
-          setTimeout(() => {
-            this.$message.close()
-            
-            if (Math.random() > 0.3) {
-              this.$message.success('🎉 抢购成功！')
-              setTimeout(() => {
-                this.$router.push('/mobile/seckill-success?productId=' + product.id)
-              }, 800)
-            } else {
-              this.$message.error('😢 抢购失败，商品已被抢光')
-            }
-          }, 1500)
-        }).catch(() => {})
-      }
+      this.$confirm(`确认以 ¥${product.price} 购买「${product.name}」？`, '购买确认', {
+        confirmButtonText: '立即购买',
+        cancelButtonText: '再想想',
+        type: 'warning'
+      }).then(() => {
+        this.$message.success('正在跳转到结算页面...')
+      }).catch(() => {})
     }
   }
 }
@@ -257,7 +290,7 @@ export default {
   gap: 10px;
 }
 
-.flash-icon {
+.home-icon {
   font-size: 24px;
   color: #ea580c;
 }
@@ -265,8 +298,24 @@ export default {
 .header-title {
   font-size: 20px;
   font-weight: 700;
-  color: #ea580c;
+  color: #1e293b;
   margin: 0;
+}
+
+.user-info-small {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.username-display {
+  font-size: 14px;
+  font-weight: 600;
+  color: #64748b;
+  max-width: 80px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .user-avatar-small {
@@ -355,11 +404,16 @@ export default {
   margin-bottom: 20px;
   overflow-x: auto;
   padding-bottom: 4px;
+  -webkit-overflow-scrolling: touch;
 }
 
 .category-tab {
-  padding: 8px 18px;
-  border-radius: 20px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding: 10px 16px;
+  border-radius: 16px;
   font-size: 13px;
   font-weight: 500;
   color: #64748b;
@@ -367,6 +421,16 @@ export default {
   cursor: pointer;
   transition: all 0.2s;
   white-space: nowrap;
+  min-width: 70px;
+}
+
+.cat-icon {
+  font-size: 22px;
+}
+
+.cat-name {
+  font-size: 11px;
+  font-weight: 600;
 }
 
 .category-tab.active {
@@ -401,9 +465,9 @@ export default {
 }
 
 .product-list {
-  display: flex;
-  flex-direction: column;
-  gap: 16px;
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 12px;
 }
 
 .product-card {
@@ -421,7 +485,7 @@ export default {
 
 .product-image-wrapper {
   position: relative;
-  height: 180px;
+  height: 160px;
   overflow: hidden;
 }
 
@@ -433,14 +497,14 @@ export default {
 
 .seller-badge {
   position: absolute;
-  top: 12px;
-  left: 12px;
-  background: rgba(0, 0, 0, 0.65);
+  top: 8px;
+  left: 8px;
+  background: rgba(234, 88, 12, 0.9);
   backdrop-filter: blur(10px);
   color: white;
-  padding: 6px 12px;
-  border-radius: 12px;
-  font-size: 11px;
+  padding: 4px 10px;
+  border-radius: 10px;
+  font-size: 10px;
   font-weight: 600;
   display: flex;
   align-items: center;
@@ -448,38 +512,38 @@ export default {
 }
 
 .product-info {
-  padding: 16px;
+  padding: 12px;
 }
 
 .product-category {
-  font-size: 11px;
+  font-size: 10px;
   color: #2563eb;
   font-weight: 600;
-  margin-bottom: 6px;
+  margin-bottom: 4px;
 }
 
 .product-name {
-  font-size: 17px;
+  font-size: 14px;
   font-weight: 700;
   color: #1e293b;
-  margin: 0 0 10px;
+  margin: 0 0 8px;
+  line-height: 1.3;
+  height: 38px;
+  overflow: hidden;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
 }
 
 .product-meta {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  margin-bottom: 12px;
-}
-
-.original-price {
-  font-size: 13px;
-  color: #94a3b8;
-  text-decoration: line-through;
+  margin-bottom: 8px;
 }
 
 .stock-info {
-  font-size: 12px;
+  font-size: 11px;
   color: #ef4444;
   font-weight: 600;
 }
@@ -497,34 +561,24 @@ export default {
 }
 
 .price-label {
-  font-size: 16px;
+  font-size: 14px;
   color: #dc2626;
   font-weight: 700;
 }
 
 .price-value {
-  font-size: 28px;
+  font-size: 20px;
   color: #dc2626;
   font-weight: 800;
-}
-
-.free-badge {
-  background: linear-gradient(135deg, #dc2626 0%, #ef4444 100%);
-  color: white;
-  padding: 4px 12px;
-  border-radius: 10px;
-  font-size: 14px;
-  font-weight: 700;
-  margin-left: 8px;
 }
 
 .buy-btn {
   background: linear-gradient(135deg, #ea580c 0%, #dc2626 100%);
   color: white;
   border: none;
-  padding: 10px 20px;
-  border-radius: 20px;
-  font-size: 14px;
+  padding: 6px 14px;
+  border-radius: 16px;
+  font-size: 12px;
   font-weight: 600;
   cursor: pointer;
   box-shadow: 0 4px 12px rgba(234, 88, 12, 0.3);
@@ -533,55 +587,6 @@ export default {
 
 .buy-btn:hover {
   transform: scale(1.05);
-}
-
-.ad-banner {
-  margin-bottom: 20px;
-  border-radius: 16px;
-  overflow: hidden;
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.04);
-}
-
-.ad-image {
-  width: 100%;
-  height: auto;
-  display: block;
-}
-
-.upcoming-section {
-  margin-bottom: 20px;
-}
-
-.upcoming-card {
-  background: linear-gradient(135deg, #dbeafe 0%, #bfdbfe 100%);
-  border-radius: 16px;
-  padding: 20px;
-  text-align: center;
-}
-
-.upcoming-time {
-  font-size: 18px;
-  font-weight: 700;
-  color: #1e40af;
-  margin-bottom: 8px;
-}
-
-.upcoming-desc {
-  font-size: 13px;
-  color: #3b82f6;
-  margin: 0 0 14px;
-  line-height: 1.5;
-}
-
-.notify-btn {
-  background: linear-gradient(135deg, #2563eb 0%, #1d4ed8 100%);
-  color: white;
-  border: none;
-  padding: 10px 28px;
-  border-radius: 20px;
-  font-size: 14px;
-  font-weight: 600;
-  cursor: pointer;
 }
 
 .bottom-nav {

@@ -261,61 +261,46 @@ export default {
       try {
         console.log('[Shop] 尝试从数据库加载...')
 
-        var useRealData = false
-        const res = await axios.get('/api/products')
+        const res = await axios.get('/api/products', {
+          params: { page: 1, pageSize: 50 }
+        })
         console.log('[Shop] API响应:', res.data)
 
-        // 检查是否包含我们期望的5个真实商品
         if (res.data && res.data.data) {
           var apiProducts = null
 
-          // 兼容多种格式
           if (Array.isArray(res.data.data)) {
             apiProducts = res.data.data
-          } else if (res.data.data.data && Array.isArray(res.data.data.data)) {
-            apiProducts = res.data.data.data
-          } else if (res.data.data.list && Array.isArray(res.data.data.list)) {
-            apiProducts = res.data.data.list
           } else if (res.data.data.records && Array.isArray(res.data.data.records)) {
             apiProducts = res.data.data.records
           }
 
           if (apiProducts && apiProducts.length > 0) {
-            // 检查是否包含iPhone 15 Pro（我们的目标商品）
-            var hasTargetProduct = apiProducts.some(function(p) {
-              var name = (p.name || '').toLowerCase()
-              return name.indexOf('iphone') !== -1 || name.indexOf('15 pro') !== -1
+            console.log('[Shop] ✅ 从数据库加载了', apiProducts.length, '件商品')
+
+            this.products = apiProducts.map(function(item) {
+              return {
+                id: item.id,
+                name: item.name || '未命名商品',
+                description: item.description || '',
+                price: parseFloat(item.price) || 0,
+                originalPrice: item.originalPrice ? parseFloat(item.originalPrice) : null,
+                stock: item.stock || 0,
+                image: item.image || '',
+                category: item.category || '其他',
+                sales: item.sales || 0,
+                status: item.status !== undefined ? item.status : 1
+              }
             })
 
-            if (hasTargetProduct) {
-              console.log('[Shop] ✅ 检测到真实商品数据，使用API数据')
-              useRealData = true
-
-              this.products = apiProducts.map(function(item) {
-                return {
-                  id: item.id,
-                  name: item.name || '未命名商品',
-                  description: item.description || '',
-                  price: parseFloat(item.price) || 0,
-                  originalPrice: item.originalPrice ? parseFloat(item.originalPrice) : null,
-                  stock: item.stock || 0,
-                  image: item.image || '',
-                  category: item.category || '其他',
-                  sales: item.sales || 0,
-                  status: item.status !== undefined ? item.status : 1
-                }
-              })
-            }
+            console.log('[Shop] 商品列表:', this.products.map(function(p) { return p.name + ' ¥' + p.price }))
+            return
           }
         }
 
-        // 如果API没有返回目标商品，或者API失败，使用硬编码的真实商品数据
-        if (!useRealData) {
-          console.warn('[Shop] ⚠️ 数据库商品不匹配或API失败，使用标准5件商品')
-          this.products = this.getStandardProducts()
-        }
+        console.warn('[Shop] ⚠️ 数据库无商品数据，使用标准商品')
+        this.products = this.getStandardProducts()
 
-        console.log('[Shop] 最终商品列表:', this.products.map(function(p) { return p.name + ' ¥' + p.price }))
       } catch (e) {
         console.error('[Shop] 加载异常:', e.message, '- 使用标准商品')
         this.products = this.getStandardProducts()
@@ -353,7 +338,7 @@ export default {
 
         console.log('[Shop] 添加到购物车:', { userId, productId: product.id, name: product.name })
 
-        await axios.post('/api/cart', {
+        const res = await axios.post('/api/cart', {
           userId: parseInt(userId),
           productId: product.id,
           quantity: 1,
@@ -361,10 +346,18 @@ export default {
           productImage: product.image,
           price: product.price
         })
-        this.$message.success(`已添加 ${product.name} 到购物车`)
-        this.cartCount++
+
+        console.log('[Shop] 购物车响应:', res.data)
+
+        if (res.data && (res.data.code === 200 || res.data.success || res.data.data)) {
+          this.$message.success(`✅ 已添加 ${product.name} 到购物车`)
+          this.cartCount = (this.cartCount || 0) + 1
+        } else {
+          throw new Error(res.data?.message || '添加失败')
+        }
       } catch (e) {
         console.error('[Shop] 添加购物车失败:', e.message)
+
         let cart = JSON.parse(localStorage.getItem('cart') || '[]')
         const existingItem = cart.find(item => item.productId === product.id)
 
@@ -379,16 +372,87 @@ export default {
             quantity: 1
           })
         }
+
         localStorage.setItem('cart', JSON.stringify(cart))
-        this.$message.success(`已添加 ${product.name} 到购物车 (本地)`)
-        this.cartCount++
+        this.$message.success(`🛒 已添加 ${product.name} 到购物车 (本地缓存)`)
+        this.cartCount = (this.cartCount || 0) + 1
       }
     },
 
     buyNow(product) {
-      this.addToCart(product).then(() => {
-        this.$router.push('/mobile/cart')
+      console.log('[Shop] 立即购买:', product.name, 'productId:', product.id)
+
+      // 方式1: 先保存到本地购物车（立即生效，不等待API）
+      this.saveToCartImmediate(product)
+
+      // 方式2: 通过URL参数传递商品信息（确保跳转后能显示）
+      const productInfo = encodeURIComponent(JSON.stringify({
+        productId: product.id,
+        name: product.name,
+        price: product.price,
+        image: product.image,
+        quantity: 1
+      }))
+
+      // 显示提示并立即跳转
+      this.$message.success(`🛒 已添加 ${product.name} 到购物车`)
+
+      // 立即跳转到购物车页面（带商品信息参数）
+      this.$router.push({
+        path: '/mobile/cart',
+        query: { addProduct: productInfo }
       })
+    },
+
+    saveToCartImmediate(product) {
+      try {
+        // 立即保存到localStorage（不等待后端响应）
+        let cart = JSON.parse(localStorage.getItem('cart') || '[]')
+
+        const existingItem = cart.find(item => item.productId === product.id)
+
+        if (existingItem) {
+          existingItem.quantity += 1
+        } else {
+          cart.push({
+            productId: product.id,
+            name: product.name,
+            price: product.price,
+            image: product.image || '',
+            quantity: 1,
+            addedAt: new Date().toISOString()
+          })
+        }
+
+        localStorage.setItem('cart', JSON.stringify(cart))
+        this.cartCount = cart.reduce((sum, item) => sum + item.quantity, 0)
+
+        console.log('[Shop] ✅ 已立即保存到本地购物车:', product.name)
+      } catch (e) {
+        console.error('[Shop] ❌ 保存到本地失败:', e.message)
+      }
+
+      // 异步同步到后端（不阻塞跳转）
+      this.syncToBackend(product)
+    },
+
+    async syncToBackend(product) {
+      const userId = localStorage.getItem('userId')
+      if (!userId) return
+
+      try {
+        await axios.post('/api/cart', {
+          userId: parseInt(userId),
+          productId: product.id,
+          quantity: 1,
+          productName: product.name,
+          productImage: product.image,
+          price: product.price
+        })
+        console.log('[Shop] ✅ 后端同步成功')
+      } catch (e) {
+        console.warn('[Shop] ⚠️ 后端同步失败（已使用本地缓存）:', e.message)
+      }
     },
 
     loadCartCount() {

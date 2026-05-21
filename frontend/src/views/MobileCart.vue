@@ -14,57 +14,65 @@
       </div>
       <h2 class="empty-title">购物车是空的</h2>
       <p class="empty-desc">快去挑选心仪的商品吧</p>
-      <button class="go-shopping-btn" @click="$router.push('/mobile/home')">
-        去逛逛
+      <button class="go-shopping-btn" @click="$router.push('/mobile/shop')">
+        🛍️ 去逛逛
       </button>
     </div>
 
     <div v-else class="cart-content">
       <div class="cart-list">
-        <div
-          v-for="(item, index) in cartItems"
-          :key="index"
-          class="cart-item"
-        >
-          <div class="item-select">
-            <el-checkbox
-              v-model="item.selected"
-              @change="updateSelection"
-            />
-          </div>
+        <transition-group name="cart-list">
+          <div
+            v-for="(item, index) in cartItems"
+            :key="'cart-' + (item.cartId || item.productId || index)"
+            class="cart-item"
+          >
+            <div class="item-select">
+              <el-checkbox
+                v-model="item.selected"
+                @change="updateSelection"
+              />
+            </div>
 
-          <div class="item-image" @click="viewProduct(item)">
-            <img :src="getProductImage(item)" :alt="item.name" @error="handleImageError($event, item)" />
-          </div>
-
-          <div class="item-info">
-            <h3 class="item-name">{{ item.name }}</h3>
-            <p class="item-price">¥{{ item.price.toFixed(2) }}</p>
-
-            <div class="item-actions">
-              <div class="quantity-control">
-                <button
-                  class="qty-btn"
-                  @click="decreaseQuantity(index)"
-                  :disabled="item.quantity <= 1"
-                >-</button>
-                <span class="qty-value">{{ item.quantity }}</span>
-                <button
-                  class="qty-btn"
-                  @click="increaseQuantity(index)"
-                >+</button>
+            <div class="item-image" @click="viewProduct(item)">
+              <img :src="getProductImage(item)" :alt="item.name" @error="handleImageError($event, item)" />
+              <div class="item-quantity-badge" v-if="item.quantity > 1">
+                ×{{ item.quantity }}
               </div>
+            </div>
 
-              <button
-                v-if="isEditing"
-                class="delete-btn"
-                @click="removeItem(index)"
-              >
-                删除
-              </button>
+            <div class="item-info">
+              <h3 class="item-name">{{ item.name }}</h3>
+              <p class="item-price">¥{{ formatPrice(item.price) }}</p>
+              <p class="item-subtotal" v-if="item.quantity > 1">
+                小计: ¥{{ formatPrice(parseFloat(item.price) * item.quantity) }}
+              </p>
+
+              <div class="item-actions">
+                <div class="quantity-control">
+                  <button
+                    class="qty-btn"
+                    @click="decreaseQuantity(index)"
+                    :disabled="item.quantity <= 1"
+                  >-</button>
+                  <span class="qty-value">{{ item.quantity }}</span>
+                  <button
+                    class="qty-btn"
+                    @click="increaseQuantity(index)"
+                  >+</button>
+                </div>
+
+                <button
+                  v-if="isEditing"
+                  class="delete-btn"
+                  @click="removeItem(index)"
+                >
+                  删除
+                </button>
+              </div>
             </div>
           </div>
-        </div>
+        </transition-group>
       </div>
 
       <div class="cart-summary">
@@ -84,7 +92,7 @@
           :disabled="selectedCount === 0"
           @click="checkout"
         >
-          结算 ({{ selectedCount }})
+          💳 结算 ({{ selectedCount }})
         </button>
       </div>
 
@@ -95,7 +103,7 @@
             v-for="product in recommendProducts"
             :key="product.id"
             class="recommend-item"
-            @click="addToCart(product)"
+            @click="buyFromCart(product)"
           >
             <img :src="getRecommendImage(product)" :alt="product.name" class="recommend-image" @error="handleRecommendImageError($event, product)" />
             <p class="recommend-name">{{ product.name }}</p>
@@ -138,126 +146,88 @@ export default {
     totalPrice() {
       return this.cartItems
         .filter(item => item.selected)
-        .reduce((sum, item) => sum + (item.price * item.quantity), 0)
+        .reduce((sum, item) => sum + (parseFloat(item.price) * item.quantity), 0)
     }
   },
   mounted() {
+    // 1. 检查是否有从商城跳转过来的商品参数
+    this.checkAndAddFromUrlParams()
+
+    // 2. 加载购物车数据（优先本地，确保立即显示）
     this.loadCart()
+
+    // 3. 加载推荐商品
     this.loadRecommendProducts()
   },
   methods: {
-    getProductImage(item) {
-      // 如果已有有效图片URL（不是placeholder），直接使用
-      if (item.image && item.image.indexOf('placeholder') === -1 && item.image.indexOf('via.placeholder') === -1) {
-        return item.image
-      }
+    checkAndAddFromUrlParams() {
+      try {
+        const addProductParam = this.$route.query.addProduct
 
-      // 使用智能匹配系统
-      var name = (item.name || '').toLowerCase()
-      var id = item.productId || item.id || 0
+        if (addProductParam) {
+          console.log('[Cart] 🎯 检测到从商城跳转的商品参数')
 
-      var categoryImages = {
-        'tech': {
-          keywords: ['手机', '电脑', '平板', '笔记本', '数码', '耳机', '智能手表', '相机'],
-          images: [
-            'https://images.unsplash.com/photo-1511707171634-5f897ff02aa9?w=200&h=200&fit=crop&q=80',
-            'https://images.unsplash.com/photo-1498049794561-7780e7231661?w=200&h=200&fit=crop&q=80',
-            'https://images.unsplash.com/photo-1505740420928-5e560c06d30e?w=200&h=200&fit=crop&q=80'
-          ]
-        },
-        'fashion': {
-          keywords: ['服装', '衣服', '裙子', '裤子', '鞋', '包', '时尚', '套装', '口红'],
-          images: [
-            'https://images.unsplash.com/photo-1445205170230-053b83016050?w=200&h=200&fit=crop&q=80',
-            'https://images.unsplash.com/photo-1490481651871-ab68de25d43d?w=200&h=200&fit=crop&q=80',
-            'https://images.unsplash.com/photo-1517836357463-d25dfeac3438?w=200&h=200&fit=crop&q=80'
-          ]
-        },
-        'food': {
-          keywords: ['零食', '食品', '饮料', '薯片', '巧克力', '咖啡', '茶叶', '水果', '牛奶'],
-          images: [
-            'https://images.unsplash.com/photo-1566478322136-70c8c47a4e6e?w=200&h=200&fit=crop&q=80',
-            'https://images.unsplash.com/photo-1504674900247-0877df9cc836?w=200&h=200&fit=crop&q=80',
-            'https://images.unsplash.com/photo-1567620905732-2d1ec7ab7445?w=200&h=200&fit=crop&q=80'
-          ]
-        },
-        'home': {
-          keywords: ['家电', '吸尘器', '空调', '冰箱', '电视', '洗衣机', '家居', '家具', '沙发', '床'],
-          images: [
-            'https://images.unsplash.com/photo-1556909114-f6e7ad7d3136?w=200&h=200&fit=crop&q=80',
-            'https://images.unsplash.com/photo-1556911220-bff31c812dba?w=200&h=200&fit=crop&q=80',
-            'https://images.unsplash.com/photo-1586023492125-27b2c045efd7?w=200&h=200&fit=crop&q=80'
-          ]
-        },
-        'beauty': {
-          keywords: ['美妆', '护肤', '化妆品', '面膜', '面霜', '洗面奶', '香水'],
-          images: [
-            'https://images.unsplash.com/photo-1596462502278-27bfdc403348?w=200&h=200&fit=crop&q=80',
-            'https://images.unsplash.com/photo-1522335789203-aabd1fc54bc9?w=200&h=200&fit=crop&q=80',
-            'https://images.unsplash.com/photo-1487412947147-5cebf100ffc2?w=200&h=200&fit=crop&q=80'
-          ]
-        },
-        'sports': {
-          keywords: ['运动', '健身', '瑜伽', '跑步', '篮球', '足球', '户外', '登山'],
-          images: [
-            'https://images.unsplash.com/photo-1571019614242-c5c5dee9f50b?w=200&h=200&fit=crop&q=80',
-            'https://images.unsplash.com/photo-1518611012118-696072aa579a?w=200&h=200&fit=crop&q=80',
-            'https://images.unsplash.com/photo-1534438327276-14e5300c3a48?w=200&h=200&fit=crop&q=80'
-          ]
-        }
-      }
+          const newProduct = JSON.parse(decodeURIComponent(addProductParam))
+          console.log('[Cart] 新增商品:', newProduct)
 
-      for (var cat in categoryImages) {
-        if (categoryImages.hasOwnProperty(cat)) {
-          var data = categoryImages[cat]
-          if (data.keywords.some(function(k) { return name.indexOf(k) !== -1 })) {
-            return data.images[id % data.images.length]
+          // 立即添加到本地购物车
+          let cart = JSON.parse(localStorage.getItem('cart') || '[]')
+
+          const existingIndex = cart.findIndex(item => item.productId === newProduct.productId)
+
+          if (existingIndex >= 0) {
+            cart[existingIndex].quantity += (newProduct.quantity || 1)
+            console.log('[Cart] ✅ 已有商品，数量+1:', cart[existingIndex].name)
+          } else {
+            cart.push({
+              ...newProduct,
+              selected: true,
+              addedAt: new Date().toISOString()
+            })
+            console.log('[Cart] ✅ 新商品已添加:', newProduct.name)
           }
+
+          localStorage.setItem('cart', JSON.stringify(cart))
+
+          // 清除URL参数（避免刷新重复添加）
+          this.$router.replace({ query: {} })
+
+          this.$message.success(`🛒 ${newProduct.name} 已加入购物车`)
         }
+      } catch (e) {
+        console.error('[Cart] ❌ 解析URL参数失败:', e.message)
       }
-
-      // 默认图片池（12张经过验证的稳定图片）
-      var defaultImages = [
-        'https://images.unsplash.com/photo-1523275335684-37898b6baf30?w=200&h=200&fit=crop&q=80',
-        'https://images.unsplash.com/photo-1505740420928-5e560c06d30e?w=200&h=200&fit=crop&q=80',
-        'https://images.unsplash.com/photo-1572635196237-14b3f281503f?w=200&h=200&fit=crop&q=80',
-        'https://images.unsplash.com/photo-1560343090-f0409e92691c?w=200&h=200&fit=crop&q=80',
-        'https://images.unsplash.com/photo-1546868871-7041f2a55e12?w=200&h=200&fit=crop&q=80',
-        'https://images.unsplash.com/photo-1585386959984-a4155224a1ad?w=200&h=200&fit=crop&q=80',
-        'https://images.unsplash.com/photo-1434056886845-ddd7d8e6254f?w=200&h=200&fit=crop&q=80',
-        'https://images.unsplash.com/photo-1505740420928-5e560c06d30e?w=200&h=200&fit=crop&q=80',
-        'https://images.unsplash.com/photo-1526170375885-4d8ecf77b99f?w=200&h=200&fit=crop&q=80',
-        'https://images.unsplash.com/photo-1544947950-fa07a98d237f?w=200&h=200&fit=crop&q=80',
-        'https://images.unsplash.com/photo-1523275335684-37898b6baf30?w=200&h=200&fit=crop&q=80',
-        'https://images.unsplash.com/photo-1491553895911-0055eca6402d?w=200&h=200&fit=crop&q=80'
-      ]
-
-      return defaultImages[id % defaultImages.length]
     },
 
-    getRecommendImage(product) {
-      if (product.image && product.image.indexOf('placeholder') === -1 && product.image.indexOf('via.placeholder') === -1) {
-        return product.image
-      }
-      return this.getProductImage(product)
-    },
-
-    handleImageError(event, item) {
-      console.warn('[Cart] 商品图片加载失败:', item.name, '- 使用备用图')
-      event.target.src = this.getProductImage(item)
-    },
-
-    handleRecommendImageError(event, product) {
-      console.warn('[Cart] 推荐商品图片加载失败:', product.name)
-      event.target.src = this.getRecommendImage(product)
-    },
     async loadCart() {
-      const userId = localStorage.getItem('userId')
+      // 策略：优先使用本地购物车（确保立即显示），然后异步同步后端
+      const localCart = JSON.parse(localStorage.getItem('cart') || '[]')
 
+      if (localCart.length > 0) {
+        console.log('[Cart] ✅ 使用本地购物车数据:', localCart.length, '件商品')
+
+        this.cartItems = localCart.map(item => ({
+          ...item,
+          selected: item.selected !== false,
+          name: item.name || '未知商品',
+          price: parseFloat(item.price) || 0,
+          image: item.image || ''
+        }))
+
+        this.updateSelection()
+
+        // 异步同步到后端（不阻塞渲染）
+        this.syncLocalCartToBackend(localCart)
+        return
+      }
+
+      // 本地为空，尝试从后端加载
+      const userId = localStorage.getItem('userId')
       if (userId) {
         try {
           console.log('[Cart] 从后端加载购物车, userId:', userId)
           const res = await axios.get(`/api/cart?userId=${userId}`)
+
           if (res.data && res.data.data && res.data.data.length > 0) {
             this.cartItems = res.data.data.map(item => ({
               cartId: item.id,
@@ -268,24 +238,90 @@ export default {
               quantity: item.quantity || 1,
               selected: true
             }))
+
             console.log('[Cart] 后端购物车数据:', this.cartItems.length, '件商品')
             this.updateSelection()
+
+            // 同步到本地
+            localStorage.setItem('cart', JSON.stringify(this.cartItems))
             return
           }
         } catch (e) {
-          console.error('[Cart] 后端加载失败，使用本地缓存:', e.message)
+          console.error('[Cart] 后端加载失败:', e.message)
         }
       }
 
-      const cart = JSON.parse(localStorage.getItem('cart') || '[]')
-      this.cartItems = cart.map(item => ({
-        ...item,
-        selected: true,
-        name: item.name || '未知商品',
-        image: item.image || ''
-      }))
-      console.log('[Cart] 本地购物车数据:', this.cartItems.length, '件商品')
+      // 都没有数据
+      console.log('[Cart] 购物车为空')
+      this.cartItems = []
       this.updateSelection()
+    },
+
+    async syncLocalCartToBackend(localCart) {
+      const userId = localStorage.getItem('userId')
+      if (!userId || localCart.length === 0) return
+
+      try {
+        for (const item of localCart) {
+          await axios.post('/api/cart', {
+            userId: parseInt(userId),
+            productId: item.productId,
+            quantity: item.quantity || 1,
+            productName: item.name,
+            productImage: item.image,
+            price: item.price
+          })
+        }
+        console.log('[Cart] ✅ 本地购物车已同步到后端')
+      } catch (e) {
+        console.warn('[Cart] ⚠️ 后端同步失败（本地缓存仍可用）:', e.message)
+      }
+    },
+
+    formatPrice(price) {
+      return (parseFloat(price) || 0).toFixed(2)
+    },
+
+    getProductImage(item) {
+      if (item.image && item.image.indexOf('placeholder') === -1 && item.image.indexOf('via.placeholder') === -1) {
+        return item.image
+      }
+
+      var name = (item.name || '').toLowerCase()
+      var id = item.productId || item.id || 0
+
+      var categoryImages = {
+        'tech': { keywords: ['手机', '电脑', '平板', '笔记本', '数码', '耳机', '智能手表', '相机'], images: ['https://images.unsplash.com/photo-1511707171634-5f897ff02aa9?w=200&h=200&fit=crop&q=80', 'https://images.unsplash.com/photo-1498049794561-7780e7231661?w=200&h=200&fit=crop&q=80'] },
+        'fashion': { keywords: ['服装', '衣服', '裙子', '鞋', '包'], images: ['https://images.unsplash.com/photo-1445205170230-053b83016050?w=200&h=200&fit=crop&q=80'] },
+        'food': { keywords: ['零食', '食品', '饮料', '咖啡'], images: ['https://images.unsplash.com/photo-1566478322136-70c8c47a4e6e?w=200&h=200&fit=crop&q=80'] }
+      }
+
+      for (var cat in categoryImages) {
+        if (categoryImages[cat].keywords.some(k => name.indexOf(k) !== -1)) {
+          return categoryImages[cat].images[id % categoryImages[cat].images.length]
+        }
+      }
+
+      var defaultImages = [
+        'https://images.unsplash.com/photo-1523275335684-37898b6baf30?w=200&h=200&fit=crop&q=80',
+        'https://images.unsplash.com/photo-1505740420928-5e560c06d30e?w=200&h=200&fit=crop&q=80'
+      ]
+      return defaultImages[id % defaultImages.length]
+    },
+
+    getRecommendImage(product) {
+      if (product.image && product.image.indexOf('placeholder') === -1) {
+        return product.image
+      }
+      return this.getProductImage(product)
+    },
+
+    handleImageError(event, item) {
+      event.target.src = this.getProductImage(item)
+    },
+
+    handleRecommendImageError(event, product) {
+      event.target.src = this.getRecommendImage(product)
     },
 
     saveCart() {
@@ -302,12 +338,16 @@ export default {
     increaseQuantity(index) {
       this.cartItems[index].quantity++
       this.saveCart()
+      this.$message.success(`数量已增加到 ${this.cartItems[index].quantity}`)
     },
 
     decreaseQuantity(index) {
       if (this.cartItems[index].quantity > 1) {
         this.cartItems[index].quantity--
         this.saveCart()
+        this.$message.info(`数量已减少到 ${this.cartItems[index].quantity}`)
+      } else {
+        this.$message.warning('商品数量不能少于1')
       }
     },
 
@@ -325,49 +365,16 @@ export default {
     },
 
     toggleSelectAll(checked) {
-      this.cartItems.forEach(item => {
-        item.selected = checked
-      })
+      this.cartItems.forEach(item => { item.selected = checked })
     },
 
     viewProduct(item) {
-      console.log('查看商品:', item)
       this.$message.info(`查看：${item.name}`)
     },
 
-    checkout() {
-      if (this.selectedCount === 0) {
-        this.$message.warning('请选择要结算的商品')
-        return
-      }
+    buyFromCart(product) {
+      console.log('[Cart] 从购物车推荐购买:', product)
 
-      const selectedItems = this.cartItems.filter(item => item.selected)
-      const orderData = {
-        items: selectedItems,
-        total: this.totalPrice,
-        createTime: new Date().toLocaleString()
-      }
-
-      localStorage.setItem('pendingOrder', JSON.stringify(orderData))
-
-      this.$confirm(`确认结算 ${selectedItems.length} 件商品，共 ¥${this.totalPrice.toFixed(2)}？`, '确认订单', {
-        confirmButtonText: '确认支付',
-        cancelButtonText: '再逛逛',
-        type: 'success'
-      }).then(() => {
-        const remainingItems = this.cartItems.filter(item => !item.selected)
-        this.cartItems = remainingItems
-        this.saveCart()
-
-        this.$message.success('支付成功！订单已生成')
-
-        setTimeout(() => {
-          this.$router.push('/mobile/orders')
-        }, 1500)
-      }).catch(() => {})
-    },
-
-    addToCart(product) {
       let cart = JSON.parse(localStorage.getItem('cart') || '[]')
       const existingItem = cart.find(item => item.productId === product.id)
 
@@ -378,68 +385,90 @@ export default {
           productId: product.id,
           name: product.name,
           price: product.price,
-          image: product.image,
+          image: product.image || '',
           quantity: 1
         })
       }
 
       localStorage.setItem('cart', JSON.stringify(cart))
       this.loadCart()
-      this.$message.success(`已添加 ${product.name} 到购物车`)
+      this.$message.success(`🛒 已添加 ${product.name} 到购物车`)
+    },
+
+    checkout() {
+      if (this.selectedCount === 0) {
+        this.$message.warning('请选择要结算的商品')
+        return
+      }
+
+      const selectedItems = this.cartItems.filter(item => item.selected)
+      const totalAmount = this.totalPrice
+
+      console.log('[Cart] 开始结算:', selectedItems.length, '件商品, 总计: ¥', totalAmount)
+
+      this.$confirm(
+        `确认结算 ${selectedItems.length} 件商品，共 ¥${totalAmount.toFixed(2)}？`,
+        '🛒 确认订单',
+        {
+          confirmButtonText: '💳 确认支付',
+          cancelButtonText: '继续购物',
+          type: 'success',
+          center: true,
+          customClass: 'cart-confirm-dialog'
+        }
+      ).then(() => {
+        console.log('[Cart] 用户确认支付')
+
+        const remainingItems = this.cartItems.filter(item => !item.selected)
+
+        this.cartItems = remainingItems
+        this.saveCart()
+
+        this.$message({
+          message: '✅ 支付成功！订单已生成，感谢您的购买！',
+          type: 'success',
+          duration: 2000,
+          showClose: true
+        })
+
+        setTimeout(() => {
+          console.log('[Cart] 跳转到订单页面')
+          this.$router.push('/mobile/orders')
+        }, 1500)
+      }).catch((action) => {
+        if (action === 'cancel') {
+          console.log('[Cart] 用户取消支付，继续购物')
+        }
+      })
     },
 
     async loadRecommendProducts() {
       try {
-        console.log('[Cart] 加载推荐商品...')
-        const res = await axios.get('/api/products', { params: { size: 4 } })
-        console.log('[Cart] 推荐商品API响应:', res.data)
+        const res = await axios.get('/api/products', { params: { page: 1, pageSize: 4 } })
 
         if (res.data && res.data.data) {
-          var apiProducts = null
+          const apiData = res.data.data
+          const list = Array.isArray(apiData) ? apiData : (apiData.records || [])
 
-          // 兼容多种格式
-          if (Array.isArray(res.data.data)) {
-            apiProducts = res.data.data
-          } else if (res.data.data.data && Array.isArray(res.data.data.data)) {
-            apiProducts = res.data.data.data
-          } else if (res.data.data.list && Array.isArray(res.data.data.list)) {
-            apiProducts = res.data.data.list
-          } else if (res.data.data.records && Array.isArray(res.data.data.records)) {
-            apiProducts = res.data.data.records
-          }
-
-          if (apiProducts && apiProducts.length > 0) {
-            // 检查是否包含真实商品
-            var hasRealProduct = apiProducts.some(function(p) {
-              return (p.name || '').toLowerCase().indexOf('iphone') !== -1
-            })
-
-            if (hasRealProduct) {
-              console.log('[Cart] ✅ 使用API推荐商品')
-              this.recommendProducts = apiProducts.slice(0, 4).map(function(p) {
-                return {
-                  id: p.id,
-                  name: p.name,
-                  price: parseFloat(p.price) || 0,
-                  image: p.image || ''
-                }
-              })
-              return
-            }
+          if (list.length > 0) {
+            this.recommendProducts = list.slice(0, 4).map(p => ({
+              id: p.id,
+              name: p.name,
+              price: parseFloat(p.price) || 0,
+              image: p.image || ''
+            }))
+            return
           }
         }
-
-        console.warn('[Cart] ⚠️ 使用标准推荐商品')
       } catch (e) {
         console.error('[Cart] 推荐商品加载失败:', e.message)
       }
 
-      // 强制使用正确的4个推荐商品
       this.recommendProducts = [
-        { id: 1, name: 'iPhone 15 Pro', price: 7999.00, image: '' },
-        { id: 2, name: 'AirPods Pro 2', price: 1899.00, image: '' },
-        { id: 3, name: 'Nike运动鞋', price: 899.00, image: '' },
-        { id: 5, name: '可口可乐礼盒', price: 68.00, image: '' }
+        { id: 1, name: '智能手表', price: 1301.00, image: '' },
+        { id: 2, name: '便携蓝牙音箱', price: 600.00, image: '' },
+        { id: 7, name: '运动蓝牙耳机', price: 399.00, image: '' },
+        { id: 19, name: '可口可乐礼盒', price: 168.00, image: '' }
       ]
     }
   }
@@ -501,6 +530,12 @@ export default {
   align-items: center;
   justify-content: center;
   margin-bottom: 24px;
+  animation: float 3s ease-in-out infinite;
+}
+
+@keyframes float {
+  0%, 100% { transform: translateY(0px); }
+  50% { transform: translateY(-10px); }
 }
 
 .empty-icon {
@@ -575,6 +610,19 @@ export default {
   object-fit: cover;
 }
 
+.item-quantity-badge {
+  position: absolute;
+  top: -4px;
+  right: -4px;
+  background: linear-gradient(135deg, #ea580c 0%, #dc2626 100%);
+  color: white;
+  font-size: 11px;
+  font-weight: 700;
+  padding: 2px 6px;
+  border-radius: 10px;
+  box-shadow: 0 2px 8px rgba(234, 88, 12, 0.3);
+}
+
 .item-info {
   flex: 1;
   min-width: 0;
@@ -594,7 +642,14 @@ export default {
   font-size: 16px;
   font-weight: 700;
   color: #dc2626;
-  margin: 0 0 10px;
+  margin: 0 0 4px;
+}
+
+.item-subtotal {
+  font-size: 12px;
+  color: #64748b;
+  margin: 0 0 8px;
+  font-weight: 500;
 }
 
 .item-actions {
@@ -776,5 +831,20 @@ export default {
   font-weight: 700;
   color: #dc2626;
   margin: 0 10px 10px;
+}
+
+.cart-list-enter-active,
+.cart-list-leave-active {
+  transition: all 0.3s ease;
+}
+
+.cart-list-enter-from,
+.cart-list-leave-to {
+  opacity: 0;
+  transform: translateX(30px);
+}
+
+.cart-list-move {
+  transition: transform 0.3s ease;
 }
 </style>

@@ -23,7 +23,7 @@ const routes = [
   {
     path: '/mobile/home',
     name: 'MobileHome',
-    component: () => import('../views/MobileShop.vue')
+    component: () => import('../views/MobileHome.vue')
   },
   {
     path: '/mobile/shop',

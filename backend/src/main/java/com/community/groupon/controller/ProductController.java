@@ -1,5 +1,6 @@
 package com.community.groupon.controller;
 
+import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.community.groupon.common.Result;
 import com.community.groupon.entity.Product;
 import com.community.groupon.service.ProductService;
@@ -16,8 +17,14 @@ public class ProductController {
     private ProductService productService;
 
     @GetMapping
-    public Result<List<Product>> getAllProducts() {
-        return Result.success(productService.findAll());
+    public Result<Page<Product>> getAllProducts(
+            @RequestParam(defaultValue = "1") int page,
+            @RequestParam(defaultValue = "10") int pageSize,
+            @RequestParam(required = false) String category,
+            @RequestParam(required = false) String status,
+            @RequestParam(required = false) String keyword) {
+        Page<Product> productPage = productService.findByPage(page, pageSize, category, status, keyword);
+        return Result.success(productPage);
     }
 
     @GetMapping("/{id}")

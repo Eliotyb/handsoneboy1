@@ -1,6 +1,7 @@
 package com.community.groupon.entity;
 
 import com.baomidou.mybatisplus.annotation.*;
+import com.fasterxml.jackson.annotation.JsonFormat;
 import lombok.Data;
 import java.util.Date;
 import java.util.List;
@@ -11,9 +12,10 @@ public class SeckillActivity {
     @TableId(type = IdType.AUTO)
     private Long id;
     private String name;
-    @TableField(exist = false)
     private String description;
+    @JsonFormat(pattern = "yyyy-MM-dd'T'HH:mm:ss.SSS'Z'", timezone = "Asia/Shanghai")
     private Date startTime;
+    @JsonFormat(pattern = "yyyy-MM-dd'T'HH:mm:ss.SSS'Z'", timezone = "Asia/Shanghai")
     private Date endTime;
     @TableField(exist = false)
     private Date preheatTime;

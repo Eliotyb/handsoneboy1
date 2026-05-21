@@ -68,4 +68,62 @@ public class CartController {
         cartService.clearCart(userId);
         return Result.success();
     }
+
+    @PostMapping("/batch")
+    public Result<String> batchAddToCart(@RequestBody Map<String, Object> request) {
+        try {
+            Long userId = Long.valueOf(request.get("userId").toString());
+
+            @SuppressWarnings("unchecked")
+            List<Map<String, Object>> items = (List<Map<String, Object>>) request.get("items");
+
+            if (items == null || items.isEmpty()) {
+                return Result.error("购物车列表不能为空");
+            }
+
+            List<Cart> cartItems = new java.util.ArrayList<>();
+
+            for (Map<String, Object> item : items) {
+                Cart cart = new Cart();
+                cart.setProductId(Long.valueOf(item.get("productId").toString()));
+                cart.setQuantity(item.get("quantity") != null ?
+                    Integer.valueOf(item.get("quantity").toString()) : 1);
+
+                if (item.containsKey("productName") && item.get("productName") != null) {
+                    cart.setProductName(item.get("productName").toString());
+                    cart.setProductImage(item.get("productImage") != null ?
+                        item.get("productImage").toString() : "");
+                    cart.setPrice(new BigDecimal(item.get("price").toString()));
+                }
+
+                cartItems.add(cart);
+            }
+
+            cartService.batchAddToCart(userId, cartItems);
+
+            return Result.success("批量添加成功: 新增 " + cartItems.size() + " 件商品");
+        } catch (Exception e) {
+            e.printStackTrace();
+            return Result.error("批量添加失败: " + e.getMessage());
+        }
+    }
+
+    @PutMapping("/update")
+    public Result<Boolean> updateCartItem(@RequestBody Map<String, Object> request) {
+        try {
+            Long userId = Long.valueOf(request.get("userId").toString());
+            Long productId = Long.valueOf(request.get("productId").toString());
+            Integer quantity = Integer.valueOf(request.get("quantity").toString());
+
+            boolean success = cartService.updateCartItem(userId, productId, quantity);
+            if (success) {
+                return Result.success(true);
+            } else {
+                return Result.error("更新失败：购物车项不存在");
+            }
+        } catch (Exception e) {
+            e.printStackTrace();
+            return Result.error("更新失败: " + e.getMessage());
+        }
+    }
 }

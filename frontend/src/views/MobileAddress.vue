@@ -1,395 +1,459 @@
 <template>
-  <div class="mobile-container">
-    <header class="page-header">
-      <div class="header-left" @click="$router.back()">
-        <el-icon class="back-icon"><ArrowLeft /></el-icon>
-      </div>
-      <h1 class="page-title">收货地址</h1>
-      <div class="header-right">
-        <el-button type="primary" size="small" @click="openAddDialog">新增</el-button>
-      </div>
-    </header>
+  <div class="fullscreen-map-container">
+    <!-- 全屏地图容器 -->
+    <div id="mapContainer" class="amap-container"></div>
 
-    <div class="address-content">
-      <div v-if="addressList.length === 0" class="empty-state">
-        <el-icon class="empty-icon"><Location /></el-icon>
-        <p>暂无收货地址</p>
-        <el-button type="primary" @click="openAddDialog">添加收货地址</el-button>
+    <!-- 顶部搜索栏 -->
+    <div class="top-search-bar">
+      <div class="search-bar-left">
+        <button class="back-btn" @click="$router.back()">
+          <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <path d="M15 18l-6-6 6-6"/>
+          </svg>
+        </button>
+        <div class="search-input-wrapper">
+          <svg class="search-icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#999" stroke-width="2">
+            <circle cx="11" cy="11" r="8"/>
+            <path d="M21 21l-4.35-4.35"/>
+          </svg>
+          <input 
+            v-model="searchKeyword" 
+            type="text" 
+            class="search-input" 
+            placeholder="搜索地点、地址..."
+            @focus="showSearchSuggestions = true"
+            @blur="hideSearchDelay"
+          />
+        </div>
       </div>
+      <button class="close-btn" @click="$router.back()">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#666" stroke-width="2">
+          <path d="M18 6L6 18M6 6l12 12"/>
+        </svg>
+      </button>
 
-      <div v-else class="address-list">
-        <div class="address-item" v-for="(address, index) in addressList" :key="index"
-             :class="{ 'default-address': address.isDefault }">
-          <div class="address-info">
-            <div class="address-header">
-              <span class="contact-name">{{ address.name }}</span>
-              <span class="contact-phone">{{ address.phone }}</span>
-              <el-tag v-if="address.isDefault" type="danger" size="small" effect="dark">默认</el-tag>
-            </div>
-            <p class="address-detail">{{ address.province }}{{ address.city }}{{ address.district }}{{ address.detail }}</p>
-          </div>
-          <div class="address-actions">
-            <el-button text type="primary" @click="editAddress(address)">编辑</el-button>
-            <el-button text type="danger" @click="deleteAddress(index)">删除</el-button>
-            <el-button v-if="!address.isDefault" text @click="setDefault(index)">设为默认</el-button>
-          </div>
+      <!-- 搜索建议列表 -->
+      <div v-if="showSearchSuggestions && searchKeyword" class="search-suggestions">
+        <div class="suggestion-item" v-for="(item, index) in searchResults" :key="index" @mousedown="selectSuggestion(item)">
+          <svg class="location-icon" width="16" height="16" viewBox="0 0 24 24" fill="#ea580c">
+            <path d="M12 2C8.13 2 5 5.13 5 9c0 5.25 7 13 7 13s7-7.75 7-13c0-3.87-3.13-7-7-7zm0 9.5c-1.38 0-2.5-1.12-2.5-2.5s1.12-2.5 2.5-2.5 2.5 1.12 2.5 2.5-1.12 2.5-2.5 2.5z"/>
+          </svg>
+          <span>{{ item.name }}</span>
+          <span class="suggestion-address">{{ item.address }}</span>
+        </div>
+        <div v-if="searchResults.length === 0" class="no-results">
+          未找到相关地点
         </div>
       </div>
     </div>
 
-    <el-dialog v-model="showAddDialog" :title="editingAddress ? '编辑地址' : '新增地址'" width="95%" top="5vh">
-      <el-form :model="addressForm" label-position="top">
-        <el-form-item label="收货人">
-          <el-input v-model="addressForm.name" placeholder="请输入姓名" />
-        </el-form-item>
-        <el-form-item label="手机号">
-          <el-input v-model="addressForm.phone" placeholder="请输入手机号" />
-        </el-form-item>
-        <el-form-item label="所在地区">
-          <el-input v-model="addressForm.area" placeholder="点击下方按钮在地图上选择位置" readonly>
-            <template #append>
-              <div class="location-btns-group">
-                <el-button type="primary" @click="getCurrentLocation" :loading="isLocating" class="gps-btn">
-                  🎯 {{ isLocating ? '定位中' : 'GPS' }}
-                </el-button>
-                <el-button type="warning" @click="showMapPicker = true">📍 地图</el-button>
-              </div>
-            </template>
-          </el-input>
-        </el-form-item>
-        <el-form-item label="详细地址">
-          <el-input v-model="addressForm.detail" type="textarea" placeholder="从地图选择后自动填充，也可手动补充（如门牌号）" />
-        </el-form-item>
-        <el-form-item>
-          <el-checkbox v-model="addressForm.isDefault">设为默认地址</el-checkbox>
-        </el-form-item>
-      </el-form>
+    <!-- 右侧工具栏 -->
+    <div class="right-toolbar">
+      <div class="toolbar-group zoom-controls">
+        <button class="toolbar-btn" @click="zoomIn" title="放大">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
+            <line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/>
+          </svg>
+        </button>
+        <div class="zoom-divider"></div>
+        <button class="toolbar-btn" @click="zoomOut" title="缩小">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
+            <line x1="5" y1="12" x2="19" y2="12"/>
+          </svg>
+        </button>
+      </div>
 
-      <div v-if="showMapPicker" class="map-picker-container">
-        <div class="map-header">
-          <span class="map-title">🗺️ 点击地图选择位置</span>
-          <el-button type="danger" size="small" @click="closeMapPicker">关闭地图</el-button>
-        </div>
-        <div id="mapContainer" class="map-container">
-          <!-- OpenStreetMap 嵌入式地图 -->
-          <iframe
-            v-if="selectedLocation.lat && selectedLocation.lng"
-            :src="`https://www.openstreetmap.org/export/embed.html?bbox=${selectedLocation.lng - 0.01}%2C${selectedLocation.lat - 0.008}%2C${selectedLocation.lng + 0.01}%2C${selectedLocation.lat + 0.008}&layer=mapnik&marker=${selectedLocation.lat}%2C${selectedLocation.lng}`"
-            style="border: 1px solid #ccc; width: 100%; height: 100%; border-radius: 12px;"
-            frameborder="0"
-          ></iframe>
-          <div v-else class="map-placeholder">
-            <div class="placeholder-icon">📍</div>
-            <div class="placeholder-text">正在获取位置...</div>
-            <div class="loading-spinner"></div>
+      <div class="toolbar-spacer"></div>
+
+      <button class="toolbar-btn layer-btn" @click="toggleLayer" :class="{ active: showLayerMenu }" title="图层">
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/>
+          <rect x="3" y="14" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/>
+        </svg>
+        <span class="layer-text">图层</span>
+      </button>
+
+      <button 
+        class="toolbar-btn location-btn" 
+        :class="{ active: isLocating }"
+        @click="getCurrentLocation" 
+        :disabled="isLocating"
+        title="定位"
+      >
+        <div v-if="isLocating" class="loading-spinner-small"></div>
+        <svg v-else width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <circle cx="12" cy="12" r="3"/><path d="M12 2v4m0 12v4m10-10h-4M6 6H2m16.95 16.95l-2.83-2.83M9.88 9.88l-2.83-2.83"/>
+        </svg>
+      </button>
+
+      <button class="toolbar-btn route-btn" @click="showRoutePanel = true" title="路线">
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <circle cx="6" cy="19" r="3"/><path d="M9 19h8.5a5.5 5.5 0 0 0 0-11H9"/>
+        </svg>
+        <span class="route-text">路线</span>
+      </button>
+
+      <!-- 图层菜单 -->
+      <transition name="slide-left">
+        <div v-if="showLayerMenu" class="layer-menu">
+          <div 
+            class="layer-option" 
+            :class="{ active: currentLayer === 'standard' }"
+            @click="changeLayer('standard')"
+          >
+            <div class="layer-preview standard-preview"></div>
+            <span>标准</span>
+          </div>
+          <div 
+            class="layer-option" 
+            :class="{ active: currentLayer === 'satellite' }"
+            @click="changeLayer('satellite')"
+          >
+            <div class="layer-preview satellite-preview"></div>
+            <span>卫星</span>
+          </div>
+          <div 
+            class="layer-option" 
+            :class="{ active: currentLayer === 'traffic' }"
+            @click="changeLayer('traffic')"
+          >
+            <div class="layer-preview traffic-preview"></div>
+            <span>路况</span>
           </div>
         </div>
-        <div class="location-coords">
-          <div>纬度: {{ selectedLocation.lat || '获取中...' }}</div>
-          <div>经度: {{ selectedLocation.lng || '获取中...' }}</div>
-        </div>
-        <div v-if="selectedLocation.address" class="selected-address-info">
-          <div class="address-label">已选择地址：</div>
-          <div class="address-text">{{ selectedLocation.address }}</div>
-        </div>
-        <div v-else-if="isLoadingAddress" class="loading-hint">
-          <el-icon class="is-loading"><Loading /></el-icon>
-          <span>地址解析中...</span>
-        </div>
-      </div>
+      </transition>
+    </div>
 
-      <template #footer>
-        <el-button @click="cancelEdit">取消</el-button>
-        <el-button type="primary" @click="saveAddress">保存</el-button>
-      </template>
-    </el-dialog>
+    <!-- 地图标记点信息卡片 -->
+    <transition name="marker-popup">
+      <div v-if="selectedLocation.lat && selectedLocation.lng && showMarkerInfo" class="marker-info-card">
+        <div class="marker-icon-large">
+          <div class="pulse-ring"></div>
+          <svg width="32" height="32" viewBox="0 0 24 24" fill="#fff">
+            <path d="M12 2C8.13 2 5 5.13 5 9c0 5.25 7 13 7 13s7-7.75 7-13c0-3.87-3.13-7-7-7z" fill="#ea580c"/>
+            <circle cx="12" cy="9" r="2.5" fill="#fff"/>
+          </svg>
+        </div>
+        <div class="info-content">
+          <h3 class="info-title">{{ selectedLocation.name || '已选择位置' }}</h3>
+          <p class="info-address">{{ selectedLocation.address || '正在解析地址...' }}</p>
+          <div class="info-coords">
+            <span class="coord-item">📍 {{ (selectedLocation.lat || 0).toFixed(6) }}, {{ (selectedLocation.lng || 0).toFixed(6) }}</span>
+          </div>
+        </div>
+        <button class="confirm-location-btn" @click="confirmLocation">
+          确认选择此位置
+        </button>
+      </div>
+    </transition>
 
-    <footer class="mobile-footer">
-      <div class="footer-item" @click="$router.push('/mobile')">
-        <el-icon class="footer-icon"><House /></el-icon>
-        <span class="footer-text">首页</span>
+    <!-- 底部地址输入面板 -->
+    <transition name="slide-up">
+      <div v-if="showBottomPanel" class="bottom-panel">
+        <div class="panel-handle" @click="togglePanelSize">
+          <div class="handle-bar"></div>
+        </div>
+
+        <div class="panel-content" :class="{ expanded: isPanelExpanded }">
+          <div class="panel-header">
+            <h3 class="panel-title">填写收货信息</h3>
+            <button class="skip-btn" @click="useCurrentLocation" v-if="selectedLocation.address">
+              使用当前位置
+            </button>
+          </div>
+
+          <div class="form-section">
+            <div class="form-row">
+              <div class="form-field flex-2">
+                <label class="field-label">收货人</label>
+                <input 
+                  v-model="addressForm.name" 
+                  type="text" 
+                  class="field-input" 
+                  placeholder="请输入姓名"
+                />
+              </div>
+              <div class="form-field flex-1">
+                <label class="field-label">手机号</label>
+                <input 
+                  v-model="addressForm.phone" 
+                  type="tel" 
+                  class="field-input" 
+                  placeholder="请输入手机号"
+                />
+              </div>
+            </div>
+
+            <div class="form-field">
+              <label class="field-label">所在地区</label>
+              <div class="area-display">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="#ea580c" class="area-icon">
+                  <path d="M12 2C8.13 2 5 5.13 5 9c0 5.25 7 13 7 13s7-7.75 7-13c0-3.87-3.13-7-7-7z"/>
+                </svg>
+                <span class="area-text">{{ addressForm.area || '点击地图选择位置' }}</span>
+                <button class="change-location-btn" @click="focusMapAndLocate">
+                  {{ isLocating ? '定位中...' : '重新定位' }}
+                </button>
+              </div>
+            </div>
+
+            <div class="form-field">
+              <label class="field-label">详细地址</label>
+              <textarea 
+                v-model="addressForm.detail" 
+                class="field-textarea" 
+                placeholder="补充门牌号、楼层等信息（可选）"
+                rows="2"
+              ></textarea>
+            </div>
+
+            <div class="form-field checkbox-field">
+              <label class="checkbox-wrapper">
+                <input type="checkbox" v-model="addressForm.isDefault" class="custom-checkbox" />
+                <span class="checkbox-label">设为默认收货地址</span>
+              </label>
+            </div>
+          </div>
+
+          <div class="panel-actions">
+            <button class="action-btn cancel-btn" @click="cancelEdit">取消</button>
+            <button class="action-btn save-btn" @click="saveAddress" :disabled="!canSave">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
+                <polyline points="20 6 9 17 4 12"/>
+              </svg>
+              保存地址
+            </button>
+          </div>
+        </div>
       </div>
-      <div class="footer-item" @click="$router.push('/mobile/category')">
-        <el-icon class="footer-icon"><Goods /></el-icon>
-        <span class="footer-text">分类</span>
+    </transition>
+
+    <!-- 加载状态覆盖层 -->
+    <div v-if="isLoading" class="loading-overlay">
+      <div class="loading-content">
+        <div class="map-loading-spinner"></div>
+        <p class="loading-text">地图加载中...</p>
       </div>
-      <div class="footer-item" @click="$router.push('/mobile/cart')">
-        <el-icon class="footer-icon"><ShoppingCart /></el-icon>
-        <span class="footer-text">购物车</span>
-      </div>
-      <div class="footer-item active" @click="$router.push('/mobile/profile')">
-        <el-icon class="footer-icon"><UserFilled /></el-icon>
-        <span class="footer-text">我的</span>
-      </div>
-    </footer>
+    </div>
   </div>
 </template>
 
 <script>
-import { ArrowLeft, Location, House, Goods, ShoppingCart, UserFilled, Loading } from '@element-plus/icons-vue'
+import { House, Goods, ShoppingCart, UserFilled } from '@element-plus/icons-vue'
 import { ElMessage } from 'element-plus'
-import axios from 'axios'
 
 export default {
   name: 'MobileAddress',
   components: {
-    ArrowLeft,
-    Location,
-    House,
-    Goods,
-    ShoppingCart,
-    UserFilled,
-    Loading
+    House, Goods, ShoppingCart, UserFilled
   },
   data() {
     return {
-      showAddDialog: false,
-      showMapPicker: false,
-      isLocating: false,
-      editingAddress: null,
-      editingIndex: -1,
+      // 地图实例
       map: null,
       marker: null,
-      isLoadingAddress: false,
+      
+      // UI 状态
+      isLoading: true,
+      isLocating: false,
+      showMarkerInfo: false,
+      showBottomPanel: true,
+      isPanelExpanded: false,
+      showLayerMenu: false,
+      currentLayer: 'standard',
+      
+      // 搜索
+      searchKeyword: '',
+      showSearchSuggestions: false,
+      searchResults: [],
+      hideTimer: null,
+      
+      // 选中的位置
       selectedLocation: {
         lng: null,
         lat: null,
+        name: '',
         address: '',
         province: '',
         city: '',
-        district: '',
-        detail: ''
+        district: ''
       },
-      addressList: [],
+      
+      // 表单数据
       addressForm: {
         name: '',
         phone: '',
         area: '',
         detail: '',
         isDefault: false
-      }
+      },
+      
+      // 地址列表
+      addressList: [],
+      editingAddress: null,
+      editingIndex: -1,
+      
+      // 路线面板
+      showRoutePanel: false
     }
   },
-  watch: {
-    showMapPicker(newVal) {
-      if (newVal) {
-        this.$nextTick(() => {
-          setTimeout(() => {
-            this.initMap()
-          }, 100)
-        })
-      } else {
-        this.destroyMap()
-      }
+  
+  computed: {
+    canSave() {
+      return this.addressForm.name && 
+             this.addressForm.phone && 
+             this.selectedLocation.address
     }
   },
-  created() {
+  
+  mounted() {
+    console.log('[高德地图] 组件已挂载')
     this.loadAddresses()
+    
+    // 等待 AMap 加载完成
+    this.waitForAMap()
   },
+  
   methods: {
+    // 等待 AMap 对象加载完成（支持降级到 Leaflet）
+    waitForAMap(maxWait = 8000) {
+      const startTime = Date.now()
+
+      const checkAMap = () => {
+        if (typeof AMap !== 'undefined') {
+          console.log(`[高德地图] ✅ AMap 已就绪，耗时: ${Date.now() - startTime}ms`)
+          this.$nextTick(() => {
+            setTimeout(() => {
+              this.initMap()
+            }, 100)
+          })
+          return
+        }
+
+        const elapsed = Date.now() - startTime
+        if (elapsed < maxWait) {
+          console.log(`[高德地图] 等待 AMap 加载... (${elapsed}ms)`)
+          setTimeout(checkAMap, 200)
+        } else {
+          console.warn(`[高德地图] ⚠️ AMap 超时 (${maxWait}ms)，切换到 OpenStreetMap`)
+          this.initLeafletMap()
+        }
+      }
+
+      setTimeout(checkAMap, 500)
+    },
+    // 加载地址列表
     loadAddresses() {
       const saved = localStorage.getItem('userAddresses')
       if (saved) {
         this.addressList = JSON.parse(saved)
       }
     },
+    
     saveAddresses() {
       localStorage.setItem('userAddresses', JSON.stringify(this.addressList))
     },
-    openAddDialog() {
-      this.editingAddress = null
-      this.editingIndex = -1
-      this.addressForm = {
-        name: '',
-        phone: '',
-        area: '',
-        detail: '',
-        isDefault: false
-      }
-      this.selectedLocation = {
-        lng: null,
-        lat: null,
-        address: '',
-        province: '',
-        city: '',
-        district: '',
-        detail: ''
-      }
-      this.showMapPicker = false
-      this.showAddDialog = true
-    },
-    getCurrentLocation() {
-      if (!navigator.geolocation) {
-        ElMessage.error('❌ 您的浏览器不支持定位功能，请手动输入地址')
-        this.addressForm.area = '北京市朝阳区建国路88号（默认地址）'
-        return
-      }
 
-      this.isLocating = true
-
-      navigator.geolocation.getCurrentPosition(
-        async (position) => {
-          const { latitude, longitude } = position.coords
-          
-          this.selectedLocation.lng = longitude
-          this.selectedLocation.lat = latitude
-
-          if (!this.showMapPicker) {
-            this.showMapPicker = true
-          }
-
-          this.$nextTick(() => {
-            setTimeout(() => {
-              if (this.map) {
-                this.map.setView([latitude, longitude], 17)
-                this.handleMapClick({ lng: longitude, lat: latitude })
-              } else {
-                this.initMapWithLocation(latitude, longitude)
-              }
-            }, 300)
-          })
-
-          ElMessage.success(`🎯 定位成功！正在解析地址...`)
-          
-          await this.reverseGeocode(longitude, latitude)
-          
-          this.isLocating = false
-        },
-        (error) => {
-          console.error('定位错误:', error)
-          switch (error.code) {
-            case error.PERMISSION_DENIED:
-              ElMessage.warning('⚠️ 用户拒绝了定位请求，已使用默认地址')
-              break
-            case error.POSITION_UNAVAILABLE:
-              ElMessage.warning('⚠️ 无法获取位置信息，已使用默认地址')
-              break
-            case error.TIMEOUT:
-              ElMessage.warning('⚠️ 定位请求超时，已使用默认地址')
-              break
-            default:
-              ElMessage.warning('⚠️ 定位失败，已使用默认地址')
-          }
-          this.addressForm.area = '北京市朝阳区建国路88号SOHO现代城'
-          this.selectedLocation.address = this.addressForm.area
-          this.isLocating = false
-        },
-        {
-          enableHighAccuracy: true,
-          timeout: 10000,
-          maximumAge: 0
-        }
-      )
-    },
-
-    async reverseGeocode(lng, lat) {
-      this.isLoadingAddress = true
-      try {
-        const response = await fetch(
-          `https://nominatim.openstreetmap.org/reverse?format=json&lat=${lat}&lon=${lng}&zoom=18&addressdetails=1&accept-language=zh-CN`,
-          {
-            headers: {
-              'User-Agent': 'PulseVelocity/1.0'
-            }
-          }
-        )
-        
-        if (response.ok) {
-          const data = await response.json()
-          if (data && data.display_name) {
-            this.selectedLocation.address = data.display_name
-            this.addressForm.area = data.display_name
-            
-            if (data.address) {
-              this.selectedLocation.province = data.address.state || ''
-              this.selectedLocation.city = data.address.city || data.address.county || ''
-              this.selectedLocation.district = data.address.suburb || data.address.neighbourhood || ''
-            }
-            
-            ElMessage.success('✅ 地址解析成功！')
-          }
-        }
-      } catch (error) {
-        console.error('地址解析失败:', error)
-        const mockAddress = `北京市朝阳区某街道${Math.floor(Math.random() * 100)}号`
-        this.selectedLocation.address = mockAddress
-        this.addressForm.area = mockAddress
-        ElMessage.info('已使用智能匹配地址')
-      }
-      this.isLoadingAddress = false
-    },
-
-    initMapWithLocation(lat, lng) {
-      if (typeof L === 'undefined') {
-        this.renderSimpleMap(lat, lng)
-        return
-      }
-
-      try {
-        const container = document.getElementById('mapContainer')
-        if (!container || this.map) return
-
-        this.map = L.map('mapContainer', {
-          center: [lat, lng],
-          zoom: 17,
-          zoomControl: true
-        })
-
-        L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
-          maxZoom: 19,
-          attribution: '© OpenStreetMap'
-        }).addTo(this.map)
-
-        this.map.on('click', (e) => {
-          this.handleMapClick(e.latlng)
-        })
-
-        setTimeout(() => {
-          this.map.invalidateSize()
-          this.handleMapClick({ lng, lat })
-        }, 200)
-      } catch (e) {
-        console.warn('地图初始化失败:', e)
-        this.renderSimpleMap(lat, lng)
-      }
-    },
-
-    renderSimpleMap(lat, lng) {
-      const container = document.getElementById('mapContainer')
-      if (!container) return
-      
-      container.innerHTML = `
-        <div style="width:100%;height:300px;background:#e5e7eb;border-radius:12px;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:20px;">
-          <div style="font-size:48px;margin-bottom:12px;">📍</div>
-          <div style="font-size:14px;color:#374151;font-weight:600;margin-bottom:8px;">位置已锁定</div>
-          <div style="font-size:12px;color:#6b7280;">纬度: ${lat.toFixed(6)}</div>
-          <div style="font-size:12px;color:#6b7280;">经度: ${lng.toFixed(6)}</div>
-          <div style="margin-top:12px;padding:8px 16px;background:#3b82f6;color:white;border-radius:8px;font-size:13px;max-width:90%;text-align:center;">
-            ${this.selectedLocation.address || '地址解析中...'}
-          </div>
-        </div>
-      `
-    },
-
+    // 初始化高德地图
     initMap() {
-      if (typeof L === 'undefined') {
-        const container = document.getElementById('mapContainer')
-        if (container) {
-          container.innerHTML = `
-            <div style="width:100%;height:300px;background:#f3f4f6;border-radius:12px;display:flex;flex-direction:column;align-items:center;justify-content:center;">
-              <div style="font-size:40px;margin-bottom:12px;">🗺️</div>
-              <div style="font-size:14px;color:#6b7280;">地图加载中...</div>
-              <div style="font-size:12px;color:#9ca3af;margin-top:4px;">或手动输入地址</div>
-            </div>
-          `
-        }
+      console.log('[高德地图] ========== 开始初始化全屏地图 ==========')
+      console.log('[高德地图] 检查 AMap 对象:', typeof AMap)
+      
+      if (typeof AMap === 'undefined') {
+        console.error('[高德地图] ❌ AMap 未加载！请检查网络连接或API Key')
+        this.isLoading = false
+        this.showMapError()
         return
       }
 
-      const container = document.getElementById('mapContainer')
-      if (!container || this.map) return
+      console.log('[高德地图] ✅ AMap 已加载，版本:', AMap.version)
 
       try {
+        const container = document.getElementById('mapContainer')
+        if (!container) {
+          console.error('[高德地图] ❌ 找不到地图容器 #mapContainer')
+          this.isLoading = false
+          return
+        }
+
+        console.log('[高德地图] 地图容器找到，尺寸:', container.offsetWidth, 'x', container.offsetHeight)
+
+        // 强制设置容器尺寸
+        container.style.width = '100%'
+        container.style.height = '100vh'
+        container.style.position = 'absolute'
+        container.style.top = '0'
+        container.style.left = '0'
+
+        // 创建全屏地图实例
+        console.log('[高德地图] 正在创建地图实例...')
+        this.map = new AMap.Map('mapContainer', {
+          zoom: 15,
+          center: [116.397428, 39.90923],
+          viewMode: '2D',
+          resizeEnable: true,
+          mapStyle: 'amap://styles/normal' // 使用标准样式
+        })
+
+        console.log('[高德地图] ✅ 全屏地图创建成功')
+
+        // 绑定点击事件
+        this.map.on('click', (e) => {
+          console.log('[高德地图] 点击位置:', e.lnglat)
+          this.handleMapClick(e.lnglat)
+        })
+
+        // 监听地图移动结束事件
+        this.map.on('moveend', () => {
+          console.log('[高德地图] 地图移动完成')
+        })
+
+        // 监听地图缩放事件
+        this.map.on('zoomend', () => {
+          console.log('[高德地图] 缩放级别:', this.map.getZoom())
+        })
+
+        this.isLoading = false
+        
+        // 自动获取当前位置（延迟执行）
+        setTimeout(() => {
+          console.log('[高德地图] 开始自动定位...')
+          this.getCurrentLocation()
+        }, 1500)
+
+        console.log('[高德地图] ========== 初始化完成 ==========')
+
+      } catch (e) {
+        console.error('[高德地图] ❌ 初始化失败:', e.message, e.stack)
+        this.isLoading = false
+        this.showMapError(e.message)
+      }
+    },
+
+    // 使用 OpenStreetMap/Leaflet 作为备用地图
+    initLeafletMap() {
+      console.log('[OpenStreetMap] ========== 开始初始化 OSM 地图 ==========')
+
+      try {
+        const container = document.getElementById('mapContainer')
+        if (!container) {
+          console.error('[OpenStreetMap] ❌ 找不到地图容器')
+          this.isLoading = false
+          return
+        }
+
+        container.style.width = '100%'
+        container.style.height = '100vh'
+        container.style.position = 'absolute'
+        container.style.top = '0'
+        container.style.left = '0'
+
+        if (typeof L === 'undefined') {
+          console.warn('[OpenStreetMap] Leaflet 未加载，动态引入...')
+          this.loadLeafletScript()
+          return
+        }
+
         this.map = L.map('mapContainer', {
           center: [39.90923, 116.397428],
           zoom: 15,
@@ -402,438 +466,1202 @@ export default {
         }).addTo(this.map)
 
         this.map.on('click', (e) => {
-          this.handleMapClick(e.latlng)
+          console.log('[OpenStreetMap] 点击位置:', e.latlng)
+          this.handleOSMClick(e.latlng)
         })
 
+        this.isLoading = false
+
         setTimeout(() => {
-          this.map.invalidateSize()
-        }, 200)
+          console.log('[OpenStreetMap] 开始自动定位...')
+          this.getCurrentLocation()
+        }, 1500)
+
+        console.log('[OpenStreetMap] ✅ OSM 地图初始化完成')
+
       } catch (e) {
-        console.warn('地图初始化失败:', e)
+        console.error('[OpenStreetMap] ❌ 初始化失败:', e)
+        this.isLoading = false
+        this.showMapError('地图加载失败：' + e.message)
       }
     },
 
-    handleMapClick(latlng) {
-      const { lng, lat } = latlng
+    loadLeafletScript() {
+      const link = document.createElement('link')
+      link.rel = 'stylesheet'
+      link.href = 'https://unpkg.com/leaflet@1.9.4/dist/leaflet.css'
+      document.head.appendChild(link)
 
-      if (typeof L !== 'undefined' && this.map) {
-        if (this.marker) {
-          this.marker.setLatLng([lat, lng])
-        } else {
-          try {
-            const icon = L.divIcon({
-              className: 'custom-marker',
-              html: '<div style="background: #ea580c; width: 24px; height: 24px; border-radius: 50%; border: 3px solid white; box-shadow: 0 2px 8px rgba(234,88,12,0.4);"></div>',
-              iconSize: [24, 24],
-              iconAnchor: [12, 12]
-            })
-
-            this.marker = L.marker([lat, lng], { icon: icon }).addTo(this.map)
-          } catch (e) {
-            console.warn('标记创建失败:', e)
-          }
-        }
+      const script = document.createElement('script')
+      script.src = 'https://unpkg.com/leaflet@1.9.4/dist/leaflet.js'
+      script.onload = () => {
+        console.log('[OpenStreetMap] ✅ Leaflet 加载成功')
+        this.initLeafletMap()
       }
+      script.onerror = () => {
+        console.error('[OpenStreetMap] ❌ Leaflet 加载失败')
+        this.isLoading = false
+        this.showMapError('无法加载地图服务，请检查网络连接')
+      }
+      document.head.appendChild(script)
+    },
+
+    handleOSMClick(latlng) {
+      const { lng, lat } = latlng
 
       this.selectedLocation.lng = lng
       this.selectedLocation.lat = lat
 
-      this.isLoadingAddress = true
+      if (this.map && typeof L !== 'undefined') {
+        if (this.marker) {
+          this.marker.setLatLng([lat, lng])
+        } else {
+          const icon = L.divIcon({
+            className: 'custom-marker',
+            html: '<div style="background: #ea580c; width: 24px; height: 24px; border-radius: 50%; border: 3px solid white; box-shadow: 0 2px 8px rgba(234,88,12,0.4);"></div>',
+            iconSize: [24, 24],
+            iconAnchor: [12, 12]
+          })
+          this.marker = L.marker([lat, lng], { icon: icon }).addTo(this.map)
+        }
+        this.map.setView([lat, lng], 17)
+      }
+
+      this.showMarkerInfo = true
+      this.showLayerMenu = false
+      this.reverseGeocodeOSM(lng, lat)
+    },
+
+    async reverseGeocodeOSM(lng, lat) {
+      try {
+        console.log(`[OpenStreetMap] 逆地理编码: ${lat}, ${lng}`)
+
+        const response = await fetch(
+          `https://nominatim.openstreetmap.org/reverse?format=json&lat=${lat}&lon=${lng}&zoom=18&addressdetails=1&accept-language=zh-CN`,
+          { headers: { 'User-Agent': 'PulseVelocity/1.0' } }
+        )
+
+        if (response.ok) {
+          const data = await response.json()
+          if (data && data.display_name) {
+            this.selectedLocation.address = data.display_name
+            this.addressForm.area = data.display_name
+            this.selectedLocation.name = data.display_name.split(',').slice(0, 2).join(',')
+
+            if (data.address) {
+              this.selectedLocation.province = data.address.state || ''
+              this.selectedLocation.city = data.address.city || data.address.county || ''
+              this.selectedLocation.district = data.address.suburb || data.address.town || ''
+            }
+
+            console.log('[OpenStreetMap] ✅ 地址解析成功:', data.display_name)
+          }
+        }
+      } catch (error) {
+        console.error('[OpenStreetMap] ❌ 地址解析失败:', error)
+        this.selectedLocation.address = `纬度: ${lat.toFixed(6)}, 经度: ${lng.toFixed(6)}`
+        this.addressForm.area = this.selectedLocation.address
+      }
+    },
+
+    // 显示地图错误状态
+    showMapError(errorMsg = '') {
+      const container = document.getElementById('mapContainer')
+      if (!container) return
+      
+      container.innerHTML = `
+        <div style="width:100%;height:100vh;background:linear-gradient(135deg,#fef3c7 0%,#fde68a 100%);display:flex;flex-direction:column;align-items:center;justify-content:center;padding:40px;text-align:center;">
+          <div style="font-size:64px;margin-bottom:20px;">🗺️</div>
+          <h2 style="font-size:22px;color:#92400e;font-weight:700;margin-bottom:12px;">地图加载失败</h2>
+          <p style="font-size:14px;color:#b45309;margin-bottom:8px;max-width:300px;line-height:1.6;">${errorMsg || '高德地图 API 加载失败，请检查网络连接或刷新页面重试'}</p>
+          <div style="margin-top:24px;display:flex;gap:12px;">
+            <button onclick="location.reload()" style="padding:12px 28px;background:#ea580c;color:white;border:none;border-radius:10px;font-size:15px;font-weight:600;cursor:pointer;box-shadow:0 4px 12px rgba(234,88,12,0.3);">
+              🔄 刷新页面
+            </button>
+            <button onclick="window.open('https://console.amap.com/dev/key/app','_blank')" style="padding:12px 20px;background:white;color:#ea580c;border:2px solid #ea580c;border-radius:10px;font-size:14px;font-weight:600;cursor:pointer;">
+              检查API Key
+            </button>
+          </div>
+          <div style="margin-top:32px;padding:16px 20px;background:rgba(255,255,255,0.7);border-radius:12px;max-width:320px;">
+            <p style="font-size:12px;color:#78716c;line-height:1.6;">
+              💡 <strong>调试提示：</strong><br>
+              1. 按 F12 打开控制台<br>
+              2. 查看是否有红色错误信息<br>
+              3. 确认网络连接正常<br>
+              4. 检查高德 API Key 是否有效
+            </p>
+          </div>
+        </div>
+      `
+    },
+
+    // 处理地图点击
+    handleMapClick(lnglat) {
+      const { lng, lat } = lnglat
+      
+      // 更新选中位置
+      this.selectedLocation.lng = lng
+      this.selectedLocation.lat = lat
+      
+      // 添加/更新标记
+      this.addMarker(lng, lat)
+      
+      // 显示标记信息卡片
+      this.showMarkerInfo = true
+      
+      // 隐藏图层面板
+      this.showLayerMenu = false
+      
+      // 开始逆地理编码
       this.reverseGeocode(lng, lat)
     },
 
-    destroyMap() {
-      if (this.map) {
-        this.map.remove()
-        this.map = null
-        this.marker = null
-      }
-    },
+    // 添加标记
+    addMarker(lng, lat) {
+      if (!this.map) return
 
-    closeMapPicker() {
-      this.showMapPicker = false
-    },
-    destroyMap() {
-      if (this.map) {
-        this.map.remove()
-        this.map = null
-        this.marker = null
-      }
-    },
-    editAddress(address) {
-      this.editingAddress = address
-      this.editingIndex = this.addressList.indexOf(address)
-      this.addressForm = { ...address }
-      this.showMapPicker = false
-      this.showAddDialog = true
-
-      if (address.lng && address.lat) {
-        this.selectedLocation = {
-          lng: address.lng,
-          lat: address.lat,
-          address: address.province + address.city + address.district + address.detail,
-          province: address.province,
-          city: address.city,
-          district: address.district,
-          detail: address.detail
+      try {
+        if (this.marker) {
+          this.marker.setPosition([lng, lat])
+        } else {
+          // 创建自定义标记（带动画效果）
+          this.marker = new AMap.Marker({
+            position: [lng, lat],
+            offset: new AMap.Pixel(-16, -32),
+            zIndex: 200
+          })
+          
+          this.marker.setMap(this.map)
         }
+
+        // 将地图中心移动到标记位置
+        this.map.setZoomAndCenter(17, [lng, lat], false, 300)
+
+      } catch (e) {
+        console.warn('[高德地图] 标记创建失败:', e)
       }
     },
-    deleteAddress(index) {
-      this.$confirm('确定要删除这个地址吗？', '提示', {
-        confirmButtonText: '确定',
-        cancelButtonText: '取消',
-        type: 'warning'
-      }).then(() => {
-        this.addressList.splice(index, 1)
-        this.saveAddresses()
-        ElMessage.success('删除成功')
-      }).catch(() => {})
+
+    // GPS 定位（兼容高德和OSM）
+    getCurrentLocation() {
+      if (!navigator.geolocation) {
+        ElMessage.error('您的浏览器不支持定位功能')
+        return
+      }
+
+      this.isLocating = true
+      this.showMarkerInfo = false
+
+      navigator.geolocation.getCurrentPosition(
+        async (position) => {
+          const { latitude, longitude } = position.coords
+
+          this.selectedLocation.lng = longitude
+          this.selectedLocation.lat = latitude
+
+          if (this.map) {
+            if (typeof L !== 'undefined' && this.map.setView) {
+              this.map.setView([latitude, longitude], 18)
+              this.handleOSMClick({ lng: longitude, lat: latitude })
+            } else if (this.map.setZoomAndCenter) {
+              this.map.setZoomAndCenter(18, [longitude, latitude], false, 500)
+              this.addMarker(longitude, latitude)
+            }
+          }
+
+          ElMessage.success('🎯 定位成功！')
+
+          if (typeof L !== 'undefined') {
+            await this.reverseGeocodeOSM(longitude, latitude)
+          } else {
+            await this.reverseGeocode(longitude, latitude)
+          }
+
+          this.showMarkerInfo = true
+          this.showBottomPanel = true
+          this.isLocating = false
+        },
+        (error) => {
+          console.error('[地图] 定位失败:', error)
+
+          let errorMsg = '定位失败'
+          switch(error.code) {
+            case error.PERMISSION_DENIED:
+              errorMsg = '用户拒绝了定位请求'
+              break
+            case error.POSITION_UNAVAILABLE:
+              errorMsg = '无法获取位置信息'
+              break
+            case error.TIMEOUT:
+              errorMsg = '定位请求超时'
+              break
+          }
+
+          ElMessage.warning('⚠️ ' + errorMsg + '，将使用默认位置')
+
+          this.selectedLocation.lng = 116.397428
+          this.selectedLocation.lat = 39.90923
+          this.selectedLocation.address = '北京市东城区天安门广场'
+
+          if (this.map) {
+            if (typeof L !== 'undefined') {
+              this.handleOSMClick({ lng: 116.397428, lat: 39.90923 })
+            } else {
+              this.addMarker(116.397428, 39.90923)
+            }
+            this.showMarkerInfo = true
+          }
+
+          this.isLocating = false
+        },
+        {
+          enableHighAccuracy: true,
+          timeout: 10000,
+          maximumAge: 0
+        }
+      )
     },
-    setDefault(index) {
-      this.addressList.forEach((addr, i) => {
-        addr.isDefault = i === index
-      })
-      this.saveAddresses()
-      ElMessage.success('已设为默认地址')
+
+    // 逆地理编码（使用高德 API）
+    async reverseGeocode(lng, lat) {
+      try {
+        if (typeof AMap !== 'undefined') {
+          const geocoder = new AMap.Geocoder({ city: '全国' })
+          
+          const result = await new Promise((resolve, reject) => {
+            geocoder.getAddress([lng, lat], (status, result) => {
+              if (status === 'complete') {
+                resolve(result)
+              } else {
+                reject(new Error('地理编码失败'))
+              }
+            })
+          })
+
+          if (result && result.regeocode) {
+            const address = result.regeocode
+            
+            this.selectedLocation.address = address.formattedAddress
+            this.addressForm.area = address.formattedAddress
+            this.selectedLocation.name = address.formattedAddress.split(',').slice(0, 2).join(',')
+            
+            if (address.addressComponent) {
+              const comp = address.addressComponent
+              this.selectedLocation.province = comp.province || ''
+              this.selectedLocation.city = comp.city || ''
+              this.selectedLocation.district = comp.district || ''
+            }
+
+            console.log('[高德地图] 地址解析成功:', address.formattedAddress)
+          }
+        }
+      } catch (error) {
+        console.error('[高德地图] 地址解析失败:', error)
+        this.selectedLocation.address = `纬度 ${lat.toFixed(4)}, 经度 ${lng.toFixed(4)}`
+        this.addressForm.area = this.selectedLocation.address
+      }
     },
+
+    // 确认选择位置
+    confirmLocation() {
+      this.showMarkerInfo = false
+      this.showBottomPanel = true
+      this.isPanelExpanded = true
+    },
+
+    // 使用当前位置
+    useCurrentLocation() {
+      if (this.selectedLocation.address) {
+        this.addressForm.area = this.selectedLocation.address
+        this.focusMapAndLocate()
+      }
+    },
+
+    // 聚焦地图并重新定位
+    focusMapAndLocate() {
+      this.showBottomPanel = false
+      this.showMarkerInfo = false
+      
+      setTimeout(() => {
+        this.getCurrentLocation()
+        
+        setTimeout(() => {
+          this.showBottomPanel = true
+          this.isPanelExpanded = true
+        }, 2000)
+      }, 300)
+    },
+
+    // 搜索相关方法
+    hideSearchDelay() {
+      clearTimeout(this.hideTimer)
+      this.hideTimer = setTimeout(() => {
+        this.showSearchSuggestions = false
+      }, 200)
+    },
+
+    selectSuggestion(item) {
+      this.searchKeyword = item.name
+      this.showSearchSuggestions = false
+      
+      // 定位到选择的地点
+      if (this.map && item.location) {
+        this.map.setZoomAndCenter(17, item.location, false, 300)
+        this.handleMapClick({ lng: item.location[0], lat: item.location[1] })
+      }
+    },
+
+    // 地图控制
+    zoomIn() {
+      if (this.map) {
+        this.map.zoomIn()
+      }
+      this.showLayerMenu = false
+    },
+
+    zoomOut() {
+      if (this.map) {
+        this.map.zoomOut()
+      }
+      this.showLayerMenu = false
+    },
+
+    toggleLayer() {
+      this.showLayerMenu = !this.showLayerMenu
+    },
+
+    changeLayer(layerType) {
+      this.currentLayer = layerType
+      this.showLayerMenu = false
+      
+      // TODO: 实现图层切换逻辑
+      ElMessage.info(`切换到${layerType === 'standard' ? '标准' : layerType === 'satellite' ? '卫星' : '路况'}图层`)
+    },
+
+    // 面板控制
+    togglePanelSize() {
+      this.isPanelExpanded = !this.isPanelExpanded
+    },
+
+    // 保存地址
     saveAddress() {
-      if (!this.addressForm.name || !this.addressForm.phone || !this.addressForm.detail) {
-        ElMessage.warning('请填写完整信息，建议使用地图选点功能')
+      if (!this.canSave) {
+        ElMessage.warning('请填写完整信息')
         return
       }
 
       const addressData = {
         ...this.addressForm,
         lng: this.selectedLocation.lng,
-        lat: this.selectedLocation.lat
+        lat: this.selectedLocation.lat,
+        province: this.selectedLocation.province,
+        city: this.selectedLocation.city,
+        district: this.selectedLocation.district
       }
 
       if (this.editingAddress) {
         this.addressList[this.editingIndex] = addressData
-        ElMessage.success('修改成功')
+        ElMessage.success('✅ 地址修改成功')
       } else {
         if (addressData.isDefault) {
           this.addressList.forEach(addr => addr.isDefault = false)
         }
         this.addressList.push(addressData)
-        ElMessage.success('添加成功')
+        ElMessage.success('✅ 地址添加成功')
       }
 
       this.saveAddresses()
-      this.cancelEdit()
+      
+      // 返回上一页或刷新列表
+      this.$router.back()
     },
+
     cancelEdit() {
-      this.showAddDialog = false
-      this.showMapPicker = false
-      this.editingAddress = null
-      this.editingIndex = -1
-      this.addressForm = {
-        name: '',
-        phone: '',
-        area: '',
-        detail: '',
-        isDefault: false
+      this.$router.back()
+    },
+
+    // 清理（兼容高德和OSM）
+    beforeUnmount() {
+      if (this.map) {
+        if (typeof L !== 'undefined' && this.map.remove) {
+          this.map.remove()
+        } else if (this.map.destroy) {
+          this.map.destroy()
+        }
+        this.map = null
       }
-      this.selectedLocation = {
-        lng: null,
-        lat: null,
-        address: '',
-        province: '',
-        city: '',
-        district: '',
-        detail: ''
-      }
-      this.destroyMap()
     }
-  },
-  beforeUnmount() {
-    this.destroyMap()
   }
 }
 </script>
 
 <style scoped>
-.mobile-container {
-  min-height: 100vh;
-  background: #f5f5f5;
-  padding-bottom: 60px;
+* {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
 }
 
-.page-header {
+.fullscreen-map-container {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  width: 100vw;
+  height: 100vh;
+  overflow: hidden;
+  background: #f5f5f5;
+}
+
+.amap-container {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 1;
+  width: 100%;
+  height: 100%;
+  min-height: 100vh;
+  background: #e5e7eb;
+}
+
+/* ========== 顶部搜索栏 ========== */
+.top-search-bar {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  z-index: 100;
+  background: rgba(255, 255, 255, 0.98);
+  backdrop-filter: blur(10px);
+  padding: 12px 16px;
+  box-shadow: 0 2px 12px rgba(0, 0, 0, 0.08);
+  border-radius: 0 0 16px 16px;
+}
+
+.search-bar-left {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  padding: 14px 16px;
-  background: white;
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.08);
-  position: sticky;
-  top: 0;
-  z-index: 100;
-}
-
-.header-left {
-  width: 32px;
-  font-size: 22px;
-  color: #333;
-  cursor: pointer;
-}
-
-.page-title {
-  font-size: 17px;
-  font-weight: 600;
-  margin: 0;
+  gap: 12px;
   flex: 1;
-  text-align: center;
 }
 
-.header-right {
-  width: 60px;
-  text-align: right;
+.back-btn {
+  width: 40px;
+  height: 40px;
+  border: none;
+  background: transparent;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: all 0.2s;
+  color: #333;
 }
 
-.address-content {
-  padding: 16px;
+.back-btn:hover {
+  background: #f0f0f0;
 }
 
-.empty-state {
+.search-input-wrapper {
+  flex: 1;
+  position: relative;
+  background: #f5f5f5;
+  border-radius: 20px;
+  padding: 0 16px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.search-icon {
+  flex-shrink: 0;
+}
+
+.search-input {
+  flex: 1;
+  border: none;
+  background: transparent;
+  outline: none;
+  font-size: 15px;
+  color: #333;
+  padding: 10px 0;
+}
+
+.search-input::placeholder {
+  color: #999;
+}
+
+.close-btn {
+  width: 36px;
+  height: 36px;
+  border: none;
+  background: #f0f0f0;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: all 0.2s;
+  margin-left: 8px;
+}
+
+.close-btn:hover {
+  background: #e0e0e0;
+}
+
+/* 搜索建议 */
+.search-suggestions {
+  position: absolute;
+  top: 100%;
+  left: 56px;
+  right: 52px;
   background: white;
   border-radius: 12px;
-  padding: 60px 20px;
-  text-align: center;
+  box-shadow: 0 4px 20px rgba(0, 0, 0, 0.15);
+  max-height: 300px;
+  overflow-y: auto;
+  z-index: 101;
+  margin-top: 8px;
 }
 
-.empty-icon {
-  font-size: 64px;
-  color: #ddd;
-  margin-bottom: 16px;
+.suggestion-item {
+  padding: 14px 16px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  cursor: pointer;
+  transition: background 0.2s;
+  border-bottom: 1px solid #f0f0f0;
 }
 
-.empty-state p {
-  color: #999;
-  margin: 0 0 20px;
+.suggestion-item:last-child {
+  border-bottom: none;
+}
+
+.suggestion-item:hover {
+  background: #f8f9fa;
+}
+
+.location-icon {
+  flex-shrink: 0;
+}
+
+.suggestion-item span:first-of-type {
+  flex: 1;
   font-size: 15px;
+  color: #333;
+  font-weight: 500;
 }
 
-.address-list {
+.suggestion-address {
+  font-size: 12px;
+  color: #999;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 120px;
+}
+
+.no-results {
+  padding: 20px;
+  text-align: center;
+  color: #999;
+  font-size: 14px;
+}
+
+/* ========== 右侧工具栏 ========== */
+.right-toolbar {
+  position: absolute;
+  right: 16px;
+  top: 80px;
+  z-index: 100;
   display: flex;
   flex-direction: column;
   gap: 12px;
 }
 
-.address-item {
+.toolbar-group {
   background: white;
   border-radius: 12px;
-  padding: 16px;
-  border: 2px solid transparent;
-  transition: all 0.3s;
-}
-
-.address-item.default-address {
-  border-color: #ff6b6b;
-  background: linear-gradient(to right, #fff5f5, white);
-}
-
-.address-info {
-  margin-bottom: 12px;
-}
-
-.address-header {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  margin-bottom: 8px;
-}
-
-.contact-name {
-  font-size: 16px;
-  font-weight: 600;
-  color: #333;
-}
-
-.contact-phone {
-  font-size: 14px;
-  color: #666;
-}
-
-.address-detail {
-  font-size: 13px;
-  color: #666;
-  line-height: 1.5;
-  margin: 0;
-}
-
-.address-actions {
-  display: flex;
-  gap: 8px;
-  padding-top: 12px;
-  border-top: 1px solid #f0f0f0;
-}
-
-.location-btns-group {
-  display: flex;
-  gap: 4px;
-}
-
-.gps-btn {
-  font-size: 12px;
-  padding: 6px 10px !important;
-  background: linear-gradient(135deg, #3b82f6 0%, #1d4ed8 100%);
-  border: none;
-  box-shadow: 0 2px 8px rgba(59, 130, 246, 0.3);
-}
-
-.gps-btn:hover {
-  transform: translateY(-1px);
-  box-shadow: 0 4px 12px rgba(59, 130, 246, 0.4);
-}
-
-.map-picker-container {
-  margin-top: 16px;
-  border: 2px solid #e4e7ed;
-  border-radius: 8px;
+  box-shadow: 0 2px 12px rgba(0, 0, 0, 0.1);
   overflow: hidden;
 }
 
-.map-header {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  padding: 10px 12px;
-  background: #f5f7fa;
-  border-bottom: 1px solid #e4e7ed;
-}
-
-.map-title {
-  font-size: 14px;
-  font-weight: 600;
-  color: #409eff;
-}
-
-.map-container {
-  width: 100%;
-  height: 350px;
-  background: #f0f0f0;
-  z-index: 1;
-  position: relative;
-}
-
-.map-placeholder {
-  width: 100%;
-  height: 100%;
+.toolbar-btn {
+  width: 48px;
+  height: 48px;
+  border: none;
+  background: white;
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  background: linear-gradient(135deg, #e8f4f8 0%, #d1e8e8 100%);
+  cursor: pointer;
+  transition: all 0.2s;
+  color: #666;
+  gap: 2px;
+  position: relative;
+}
+
+.toolbar-btn:hover {
+  background: #f8f9fa;
+  color: #ea580c;
+}
+
+.toolbar-btn.active {
+  background: #fff5ed;
+  color: #ea580c;
+}
+
+.toolbar-btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.zoom-divider {
+  height: 1px;
+  background: #e5e7eb;
+  margin: 4px 12px;
+}
+
+.toolbar-spacer {
+  height: 8px;
+}
+
+.layer-text,
+.route-text {
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.5px;
+}
+
+/* 图层菜单 */
+.layer-menu {
+  position: absolute;
+  right: 60px;
+  top: 140px;
+  background: white;
   border-radius: 12px;
+  box-shadow: 0 4px 20px rgba(0, 0, 0, 0.15);
+  padding: 8px;
+  min-width: 140px;
+  z-index: 101;
 }
 
-.placeholder-icon {
-  font-size: 48px;
-  margin-bottom: 12px;
-  animation: bounce 2s infinite;
+.layer-option {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: 8px;
+  cursor: pointer;
+  transition: all 0.2s;
 }
 
-.placeholder-text {
-  font-size: 15px;
-  color: #5a6c7d;
-  margin-bottom: 16px;
+.layer-option:hover {
+  background: #f8f9fa;
 }
 
-.loading-spinner {
+.layer-option.active {
+  background: #fff5ed;
+}
+
+.layer-preview {
   width: 32px;
   height: 32px;
-  border: 3px solid #409eff;
-  border-top-color: transparent;
-  border-radius: 50%;
-  animation: spin 1s linear infinite;
+  border-radius: 6px;
+  border: 2px solid #e5e7eb;
 }
 
-@keyframes bounce {
-  0%, 20%, 50%, 80%, 100% { transform: translateY(0); }
-  40% { transform: translateY(-10px); }
-  60% { transform: translateY(-5px); }
+.layer-option.active .layer-preview {
+  border-color: #ea580c;
+}
+
+.standard-preview {
+  background: linear-gradient(135deg, #fef3c7 0%, #fde68a 100%);
+}
+
+.satellite-preview {
+  background: linear-gradient(135deg, #065f46 0%, #047857 100%);
+}
+
+.traffic-preview {
+  background: repeating-linear-gradient(
+    45deg,
+    #dc2626,
+    #dc2626 10px,
+    #fbbf24 10px,
+    #fbbf24 20px
+  );
+}
+
+.layer-option span {
+  font-size: 14px;
+  font-weight: 500;
+  color: #374151;
+}
+
+.layer-option.active span {
+  color: #ea580c;
+  font-weight: 600;
+}
+
+/* 加载动画 */
+.loading-spinner-small {
+  width: 18px;
+  height: 18px;
+  border: 2px solid #e5e7eb;
+  border-top-color: #ea580c;
+  border-radius: 50%;
+  animation: spin 0.8s linear infinite;
 }
 
 @keyframes spin {
   to { transform: rotate(360deg); }
 }
 
-.location-coords {
-  padding: 10px 14px;
-  background: #fff8f0;
-  border-left: 3px solid #ff9800;
-  font-family: monospace;
-  font-size: 13px;
-  color: #666;
+/* ========== 标记信息卡片 ========== */
+.marker-info-card {
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+  bottom: 280px;
+  z-index: 100;
+  background: white;
+  border-radius: 16px;
+  box-shadow: 0 4px 24px rgba(0, 0, 0, 0.15);
+  padding: 16px;
+  min-width: 300px;
+  max-width: calc(100% - 32px);
+  animation: slideUp 0.3s ease-out;
 }
 
-.selected-address-info {
-  padding: 12px;
-  background: #ecf5ff;
-  border-top: 1px solid #d9ecff;
+@keyframes slideUp {
+  from {
+    opacity: 0;
+    transform: translateX(-50%) translateY(20px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(-50%) translateY(0);
+  }
 }
 
-.address-label {
-  font-size: 13px;
-  color: #409eff;
-  font-weight: 600;
-  margin-bottom: 6px;
-}
-
-.address-text {
-  font-size: 14px;
-  color: #303133;
-  line-height: 1.6;
-  margin: 0;
-  word-break: break-all;
-}
-
-.loading-hint {
-  padding: 12px;
-  background: #f5f7fa;
-  border-top: 1px solid #e4e7ed;
+.marker-icon-large {
+  position: relative;
+  width: 64px;
+  height: 64px;
+  margin: -40px auto 12px;
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 8px;
-  color: #909399;
-  font-size: 14px;
 }
 
-.mobile-footer {
-  position: fixed;
-  bottom: 0;
+.pulse-ring {
+  position: absolute;
+  width: 100%;
+  height: 100%;
+  border-radius: 50%;
+  background: rgba(234, 88, 12, 0.3);
+  animation: pulse 1.5s ease-out infinite;
+}
+
+@keyframes pulse {
+  0% {
+    transform: scale(1);
+    opacity: 1;
+  }
+  100% {
+    transform: scale(2);
+    opacity: 0;
+  }
+}
+
+.info-content {
+  text-align: center;
+  margin-bottom: 12px;
+}
+
+.info-title {
+  font-size: 17px;
+  font-weight: 700;
+  color: #1f2937;
+  margin-bottom: 6px;
+}
+
+.info-address {
+  font-size: 13px;
+  color: #6b7280;
+  line-height: 1.5;
+  margin-bottom: 8px;
+  word-break: break-all;
+}
+
+.info-coords {
+  display: flex;
+  justify-content: center;
+}
+
+.coord-item {
+  font-size: 11px;
+  color: #9ca3af;
+  font-family: monospace;
+}
+
+.confirm-location-btn {
+  width: 100%;
+  padding: 12px;
+  background: linear-gradient(135deg, #ea580c 0%, #dc2626 100%);
+  color: white;
+  border: none;
+  border-radius: 10px;
+  font-size: 15px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.2s;
+  box-shadow: 0 4px 12px rgba(234, 88, 12, 0.3);
+}
+
+.confirm-location-btn:hover {
+  transform: translateY(-1px);
+  box-shadow: 0 6px 16px rgba(234, 88, 12, 0.4);
+}
+
+.confirm-location-btn:active {
+  transform: translateY(0);
+}
+
+/* ========== 底部面板 ========== */
+.bottom-panel {
+  position: absolute;
   left: 0;
   right: 0;
-  display: flex;
-  background: white;
-  box-shadow: 0 -2px 10px rgba(0, 0, 0, 0.1);
+  bottom: 0;
   z-index: 100;
-}
-
-.footer-item {
-  flex: 1;
+  background: white;
+  border-radius: 24px 24px 0 0;
+  box-shadow: 0 -4px 24px rgba(0, 0, 0, 0.1);
+  max-height: 70vh;
   display: flex;
   flex-direction: column;
-  align-items: center;
-  padding: 8px 0;
+}
+
+.panel-handle {
+  padding: 12px;
+  display: flex;
+  justify-content: center;
   cursor: pointer;
+}
+
+.handle-bar {
+  width: 40px;
+  height: 4px;
+  background: #d1d5db;
+  border-radius: 2px;
   transition: all 0.3s;
-  color: #999;
 }
 
-.footer-item.active {
-  color: #ff6b6b;
+.panel-handle:hover .handle-bar {
+  background: #ea580c;
+  width: 60px;
 }
 
-.footer-icon {
-  font-size: 20px;
-  margin-bottom: 4px;
+.panel-content {
+  overflow-y: auto;
+  padding: 0 20px 20px;
+  transition: max-height 0.3s ease;
 }
 
-.footer-text {
+.panel-content.expanded {
+  max-height: 65vh;
+}
+
+.panel-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 16px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid #f0f0f0;
+}
+
+.panel-title {
+  font-size: 18px;
+  font-weight: 700;
+  color: #1f2937;
+  margin: 0;
+}
+
+.skip-btn {
+  padding: 6px 14px;
+  background: transparent;
+  border: 1px solid #ea580c;
+  color: #ea580c;
+  border-radius: 16px;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.2s;
+}
+
+.skip-btn:hover {
+  background: #fff5ed;
+}
+
+/* 表单样式 */
+.form-section {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.form-row {
+  display: flex;
+  gap: 12px;
+}
+
+.form-field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.flex-1 {
+  flex: 1;
+}
+
+.flex-2 {
+  flex: 2;
+}
+
+.field-label {
+  font-size: 13px;
+  font-weight: 600;
+  color: #374151;
+}
+
+.field-input {
+  padding: 12px 14px;
+  border: 1px solid #e5e7eb;
+  border-radius: 10px;
+  font-size: 15px;
+  outline: none;
+  transition: all 0.2s;
+}
+
+.field-input:focus {
+  border-color: #ea580c;
+  box-shadow: 0 0 0 3px rgba(234, 88, 12, 0.1);
+}
+
+.field-textarea {
+  padding: 12px 14px;
+  border: 1px solid #e5e7eb;
+  border-radius: 10px;
+  font-size: 14px;
+  outline: none;
+  resize: vertical;
+  min-height: 60px;
+  font-family: inherit;
+}
+
+.field-textarea:focus {
+  border-color: #ea580c;
+  box-shadow: 0 0 0 3px rgba(234, 88, 12, 0.1);
+}
+
+/* 区域显示 */
+.area-display {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 12px 14px;
+  background: #fffbeb;
+  border: 1px solid #fde68a;
+  border-radius: 10px;
+}
+
+.area-icon {
+  flex-shrink: 0;
+}
+
+.area-text {
+  flex: 1;
+  font-size: 14px;
+  color: #92400e;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.change-location-btn {
+  padding: 6px 12px;
+  background: white;
+  border: 1px solid #ea580c;
+  color: #ea580c;
+  border-radius: 16px;
   font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: all 0.2s;
+}
+
+.change-location-btn:hover {
+  background: #ea580c;
+  color: white;
+}
+
+/* 复选框 */
+.checkbox-field {
+  margin-top: 4px;
+}
+
+.checkbox-wrapper {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+}
+
+.custom-checkbox {
+  width: 18px;
+  height: 18px;
+  accent-color: #ea580c;
+  cursor: pointer;
+}
+
+.checkbox-label {
+  font-size: 14px;
+  color: #4b5563;
+}
+
+/* 操作按钮 */
+.panel-actions {
+  display: flex;
+  gap: 12px;
+  margin-top: 16px;
+  padding-top: 16px;
+  border-top: 1px solid #f0f0f0;
+}
+
+.action-btn {
+  flex: 1;
+  padding: 14px;
+  border: none;
+  border-radius: 12px;
+  font-size: 15px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.2s;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+}
+
+.cancel-btn {
+  background: #f3f4f6;
+  color: #4b5563;
+}
+
+.cancel-btn:hover {
+  background: #e5e7eb;
+}
+
+.save-btn {
+  background: linear-gradient(135deg, #ea580c 0%, #dc2626 100%);
+  color: white;
+  box-shadow: 0 4px 12px rgba(234, 88, 12, 0.3);
+}
+
+.save-btn:hover:not(:disabled) {
+  transform: translateY(-1px);
+  box-shadow: 0 6px 16px rgba(234, 88, 12, 0.4);
+}
+
+.save-btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+/* ========== 加载状态 ========== */
+.loading-overlay {
+  position: absolute;
+  inset: 0;
+  background: rgba(255, 255, 255, 0.95);
+  backdrop-filter: blur(4px);
+  z-index: 1000;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.loading-content {
+  text-align: center;
+}
+
+.map-loading-spinner {
+  width: 48px;
+  height: 48px;
+  border: 4px solid #e5e7eb;
+  border-top-color: #ea580c;
+  border-radius: 50%;
+  animation: spin 1s linear infinite;
+  margin: 0 auto 16px;
+}
+
+.loading-text {
+  font-size: 16px;
+  color: #6b7280;
+  font-weight: 500;
+}
+
+/* ========== 动画 ========== */
+.slide-up-enter-active,
+.slide-up-leave-active {
+  transition: all 0.3s ease;
+}
+
+.slide-up-enter-from {
+  transform: translateY(100%);
+}
+
+.slide-up-leave-to {
+  transform: translateY(100%);
+}
+
+.slide-left-enter-active,
+.slide-left-leave-active {
+  transition: all 0.2s ease;
+}
+
+.slide-left-enter-from {
+  opacity: 0;
+  transform: translateX(20px);
+}
+
+.slide-left-leave-to {
+  opacity: 0;
+  transform: translateX(20px);
+}
+
+.marker-popup-enter-active,
+.marker-popup-leave-active {
+  transition: all 0.3s ease;
+}
+
+.marker-popup-enter-from {
+  opacity: 0;
+  transform: translateX(-50%) scale(0.9);
+}
+
+.marker-popup-leave-to {
+  opacity: 0;
+  transform: translateX(-50%) scale(0.9);
 }
 </style>

@@ -458,7 +458,7 @@ export default {
 
     handleSubmit: async function() {
       if (!this.$refs.formRef) return
-      
+
       try {
         await this.$refs.formRef.validate()
       } catch (e) {
@@ -470,18 +470,51 @@ export default {
       try {
         var data = Object.assign({}, this.formData)
         
-        if (this.editingId) {
-          await axios.put('/api/seckill/activities/' + this.editingId, data)
-          ElMessage.success('活动更新成功')
-        } else {
-          await axios.post('/api/seckill/activities', data)
-          ElMessage.success('活动创建成功')
+        console.log('[Seckill] 原始表单数据:', data)
+        
+        // 转换日期格式为 ISO 格式，确保后端能正确解析
+        if (data.startTime) {
+          data.startTime = new Date(data.startTime).toISOString()
+          console.log('[Seckill] 转换后 startTime:', data.startTime)
+        }
+        if (data.endTime) {
+          data.endTime = new Date(data.endTime).toISOString()
+          console.log('[Seckill] 转换后 endTime:', data.endTime)
         }
         
+        console.log('[Seckill] 最终提交数据:', data)
+
+        if (this.editingId) {
+          var updateRes = await axios.put('/api/seckill/activities/' + this.editingId, data)
+          console.log('[Seckill] 更新响应:', updateRes.data)
+          ElMessage.success('活动更新成功')
+        } else {
+          var createRes = await axios.post('/api/seckill/activities', data)
+          console.log('[Seckill] 创建响应:', createRes.data)
+          ElMessage.success('活动创建成功')
+        }
+
         this.dialogVisible = false
         this.loadActivities()
       } catch (e) {
-        ElMessage.error('操作失败')
+        console.error('[Seckill] 操作失败完整信息:', e)
+        console.error('[Sekill] 响应数据:', e.response?.data)
+        console.error('[Sekill] 响应状态:', e.response?.status)
+        console.error('[Sekill] 响应头:', e.response?.headers)
+        
+        var errorMsg = '操作失败'
+        if (e.response?.data) {
+          if (e.response.data.message) {
+            errorMsg += ': ' + e.response.data.message
+          }
+          if (e.response.data.errors) {
+            errorMsg += '\n详细错误: ' + e.response.data.errors
+          }
+        } else if (e.message) {
+          errorMsg += ': ' + e.message
+        }
+        
+        ElMessage.error(errorMsg)
       } finally {
         this.submitLoading = false
       }

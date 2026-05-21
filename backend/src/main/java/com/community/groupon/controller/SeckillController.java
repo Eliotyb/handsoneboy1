@@ -90,7 +90,7 @@ public class SeckillController {
             
             // 设置商品信息（从秒杀价格）
             order.setProductName(activity.getName()); // 使用活动名称作为商品名
-            order.setAmount(targetProduct.getSeckillPrice());
+            order.setTotalAmount(targetProduct.getSeckillPrice());
             order.setCreateTime(now);
             
             // 保存订单

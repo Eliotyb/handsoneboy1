@@ -198,7 +198,7 @@ export default {
         {
           id: 1,
           name: '夏季数码狂欢节',
-          image: 'https://images.unsplash.com/photo-1468495244123-9065247bbb33?w=300&h=200&fit=crop',
+          image: '/summer-digital-festival.jpg',
           discount: '5',
           status: 'active',
           statusText: '进行中',

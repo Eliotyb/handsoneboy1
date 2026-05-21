@@ -38,10 +38,11 @@
         <div class="filter-tabs">
           <span class="filter-tab" :class="{ active: currentStatus === '' }" @click="filterByStatus('')">全部</span>
           <span class="filter-tab" :class="{ active: currentStatus === '0' }" @click="filterByStatus('0')">待付款</span>
-          <span class="filter-tab" :class="{ active: currentStatus === '1' }" @click="filterByStatus('1')">待发货</span>
-          <span class="filter-tab" :class="{ active: currentStatus === '2' }" @click="filterByStatus('2')">待收货</span>
-          <span class="filter-tab" :class="{ active: currentStatus === '3' }" @click="filterByStatus('3')">已完成</span>
-          <span class="filter-tab" :class="{ active: currentStatus === '4' }" @click="filterByStatus('4')">已取消</span>
+          <span class="filter-tab" :class="{ active: currentStatus === '1' }" @click="filterByStatus('1')">已支付</span>
+          <span class="filter-tab" :class="{ active: currentStatus === '2' }" @click="filterByStatus('2')">待发货</span>
+          <span class="filter-tab" :class="{ active: currentStatus === '3' }" @click="filterByStatus('3')">已发货</span>
+          <span class="filter-tab" :class="{ active: currentStatus === '4' }" @click="filterByStatus('4')">已完成</span>
+          <span class="filter-tab" :class="{ active: currentStatus === '5' }" @click="filterByStatus('5')">已取消</span>
         </div>
 
         <div class="table-container">
@@ -69,9 +70,14 @@
               </template>
             </el-table-column>
             <el-table-column prop="quantity" label="数量" width="80" />
-            <el-table-column prop="amount" label="总额" width="120">
+            <el-table-column prop="totalAmount" label="订单总额" width="120">
               <template #default="scope">
-                <span class="amount-text">¥{{ scope.row.amount }}</span>
+                <span class="amount-text">¥{{ scope.row.totalAmount }}</span>
+              </template>
+            </el-table-column>
+            <el-table-column prop="payAmount" label="实付金额" width="120">
+              <template #default="scope">
+                <span :class="scope.row.payAmount > 0 ? 'pay-amount-text' : ''">¥{{ scope.row.payAmount }}</span>
               </template>
             </el-table-column>
             <el-table-column prop="status" label="状态" width="100">
@@ -94,10 +100,11 @@
                   <template #dropdown>
                     <el-dropdown-menu>
                       <el-dropdown-item command="0">待付款</el-dropdown-item>
-                      <el-dropdown-item command="1">待发货</el-dropdown-item>
-                      <el-dropdown-item command="2">待收货</el-dropdown-item>
-                      <el-dropdown-item command="3">已完成</el-dropdown-item>
-                      <el-dropdown-item command="4">已取消</el-dropdown-item>
+                      <el-dropdown-item command="1">已支付</el-dropdown-item>
+                      <el-dropdown-item command="2">待发货</el-dropdown-item>
+                      <el-dropdown-item command="3">已发货</el-dropdown-item>
+                      <el-dropdown-item command="4">已完成</el-dropdown-item>
+                      <el-dropdown-item command="5">已取消</el-dropdown-item>
                     </el-dropdown-menu>
                   </template>
                 </el-dropdown>
@@ -118,7 +125,7 @@
         </div>
 
         <!-- 新增/编辑对话框 -->
-        <el-dialog v-model="dialogVisible" :title="dialogTitle" width="600px" destroy-on-close>
+        <el-dialog v-model="dialogVisible" :title="dialogTitle" width="650px" destroy-on-close>
           <el-form ref="formRef" :model="formData" :rules="formRules" label-width="100px">
             <el-form-item label="用户ID" prop="userId">
               <el-input-number v-model="formData.userId" :min="1" placeholder="请输入用户ID" style="width: 100%" />
@@ -126,25 +133,46 @@
             <el-form-item label="商品ID" prop="productId">
               <el-input-number v-model="formData.productId" :min="1" placeholder="请输入商品ID" style="width: 100%" />
             </el-form-item>
-            <el-form-item label="数量" prop="quantity">
-              <el-input-number v-model="formData.quantity" :min="1" placeholder="请输入数量" style="width: 100%" />
+            <el-form-item label="购买数量" prop="quantity">
+              <el-input-number v-model="formData.quantity" :min="1" :max="999" placeholder="请输入数量" style="width: 100%" />
             </el-form-item>
-            <el-form-item label="状态" prop="status">
-              <el-select v-model="formData.status" placeholder="请选择状态" style="width: 100%">
-                <el-option label="待付款" value="0" />
-                <el-option label="待发货" value="1" />
-                <el-option label="待收货" value="2" />
-                <el-option label="已完成" value="3" />
-                <el-option label="已取消" value="4" />
+            <el-divider content-position="left">订单状态</el-divider>
+            <el-form-item label="订单状态" prop="status">
+              <el-select v-model="formData.status" placeholder="请选择订单状态" style="width: 100%">
+                <el-option label="待付款" :value="0" />
+                <el-option label="已支付" :value="1" />
+                <el-option label="待发货" :value="2" />
+                <el-option label="已发货" :value="3" />
+                <el-option label="已完成" :value="4" />
+                <el-option label="已取消" :value="5" />
               </el-select>
             </el-form-item>
-            <el-form-item label="备注" prop="remark">
-              <el-input v-model="formData.remark" type="textarea" :rows="3" placeholder="请输入备注信息" />
+            <el-form-item label="支付方式" prop="paymentType">
+              <el-select v-model="formData.paymentType" placeholder="请选择支付方式" style="width: 100%" clearable>
+                <el-option label="微信支付" :value="1" />
+                <el-option label="支付宝" :value="2" />
+              </el-select>
             </el-form-item>
+            <el-alert
+              v-if="!editingId"
+              title="提示"
+              type="info"
+              :closable="false"
+              show-icon
+              style="margin-bottom: 16px;"
+            >
+              <template #default>
+                <p style="margin: 0; font-size: 12px; color: #666;">
+                  系统将自动根据商品ID获取商品信息（名称、图片、价格），并自动计算订单总额
+                </p>
+              </template>
+            </el-alert>
           </el-form>
           <template #footer>
             <el-button @click="dialogVisible = false">取消</el-button>
-            <el-button type="primary" :loading="submitLoading" @click="handleSubmit">确定</el-button>
+            <el-button type="primary" :loading="submitLoading" @click="handleSubmit">
+              {{ editingId ? '更新订单' : '创建订单' }}
+            </el-button>
           </template>
         </el-dialog>
 
@@ -227,14 +255,23 @@ export default {
         userId: null,
         productId: null,
         quantity: 1,
-        status: '0',
-        remark: ''
+        status: 0,
+        paymentType: null
       },
       formRules: {
-        userId: [{ required: true, message: '请输入用户ID', trigger: 'blur' }],
-        productId: [{ required: true, message: '请输入商品ID', trigger: 'blur' }],
-        quantity: [{ required: true, message: '请输入数量', trigger: 'blur' }],
-        status: [{ required: true, message: '请选择状态', trigger: 'change' }]
+        userId: [
+          { required: true, message: '请输入用户ID', trigger: 'blur' }
+        ],
+        productId: [
+          { required: true, message: '请输入商品ID', trigger: 'blur' }
+        ],
+        quantity: [
+          { required: true, message: '请输入购买数量', trigger: 'blur' },
+          { type: 'number', min: 1, max: 999, message: '数量范围1-999', trigger: 'blur' }
+        ],
+        status: [
+          { required: true, message: '请选择订单状态', trigger: 'change' }
+        ]
       },
       pagination: {
         currentPage: 1,
@@ -251,16 +288,17 @@ export default {
       this.loading = true
       try {
         const params = {
-          page: this.pagination.currentPage,
+          pageNum: this.pagination.currentPage,
           pageSize: this.pagination.pageSize
         }
         if (this.currentStatus !== '') {
-          params.status = this.currentStatus
+          params.status = parseInt(this.currentStatus)
         }
         if (this.searchKeyword) {
           params.keyword = this.searchKeyword
         }
 
+        console.log('[Order] 请求参数:', params)
         const res = await axios.get('/api/orders', { params })
         console.log('[Order] API响应:', res.data)
 
@@ -271,28 +309,36 @@ export default {
           if (list.length > 0 || apiData.total !== undefined) {
             this.orders = list.map((item, index) => ({
               id: item.id,
-              orderNo: item.orderNo || `#ORD-${String(item.id || '000').padStart(4, '0')}`,
-              username: item.username || item.receiverName || item.name || `用户${item.userId || index}`,
+              orderNo: item.orderNo || `ORD${String(item.id || '000').padStart(6, '0')}`,
               userId: item.userId,
-              initial: (item.username || item.receiverName || item.name || 'U').charAt(0),
-              initialBg: ['#3b82f6', '#f59e0b', '#ea580c', '#10b981'][index % 4],
-              productName: item.productName || item.name || `商品${item.productId || index}`,
+              username: item.username || `用户${item.userId || index + 1}`,
+              userPhone: item.userPhone || '',
+              initial: (item.username || `U${index}`).charAt(0).toUpperCase(),
+              initialBg: ['#3b82f6', '#f59e0b', '#ea580c', '#10b981', '#8b5cf6'][index % 5],
+              productId: item.productId,
+              productName: item.productName || '未知商品',
+              productImage: item.productImage || '',
               price: item.price ? parseFloat(item.price).toFixed(2) : '0.00',
               quantity: parseInt(item.quantity || 1),
-              amount: item.amount ? parseFloat(item.amount).toFixed(2) : '0.00',
-              status: item.status,
-              createTime: item.createTime ? new Date(item.createTime).toLocaleString('zh-CN') : '-'
+              totalAmount: item.totalAmount ? parseFloat(item.totalAmount).toFixed(2) : '0.00',
+              payAmount: item.payAmount ? parseFloat(item.payAmount).toFixed(2) : '0.00',
+              status: item.status !== undefined ? item.status : 0,
+              createTime: item.createTime ? new Date(item.createTime).toLocaleString('zh-CN') : '-',
+              payTime: item.payTime ? new Date(item.payTime).toLocaleString('zh-CN') : null,
+              shipTime: item.shipTime ? new Date(item.shipTime).toLocaleString('zh-CN') : null,
+              completeTime: item.completeTime ? new Date(item.completeTime).toLocaleString('zh-CN') : null
             }))
             this.pagination.total = apiData.total || list.length
-            console.log('[Order] 成功加载', this.orders.length, '条订单')
+            console.log('[Order] ✅ 成功加载', this.orders.length, '条订单')
+            console.log('[Order] 订单数据示例:', this.orders[0])
           } else {
-            console.warn('[Order] API返回空数据')
+            console.warn('[Order] ⚠️ API返回空数据')
             this.orders = []
             this.pagination.total = 0
           }
         }
       } catch (e) {
-        console.error('[Order] API调用失败:', e.message)
+        console.error('[Order] ❌ API调用失败:', e.message)
         ElMessage.error('加载订单数据失败：' + e.message)
         this.orders = []
       } finally {
@@ -325,8 +371,8 @@ export default {
         userId: null,
         productId: null,
         quantity: 1,
-        status: '0',
-        remark: ''
+        status: 0,
+        paymentType: null
       }
       this.editingId = null
       if (this.$refs.formRef) {
@@ -343,13 +389,13 @@ export default {
     handleEdit(row) {
       this.resetForm()
       this.editingId = row.id
-      this.dialogTitle = '编辑订单'
+      this.dialogTitle = '编辑订单 - ' + row.orderNo
       this.formData = {
         userId: row.userId,
-        productId: row.productId || row.productId,
+        productId: row.productId,
         quantity: row.quantity,
-        status: String(row.status),
-        remark: row.remark || ''
+        status: row.status !== undefined ? row.status : 0,
+        paymentType: row.paymentType || null
       }
       this.dialogVisible = true
     },
@@ -359,25 +405,43 @@ export default {
 
       try {
         await this.$refs.formRef.validate()
+        console.log('[Order] 表单验证通过，提交数据:', this.formData)
       } catch (e) {
+        console.warn('[Order] 表单验证失败')
         return
       }
 
       this.submitLoading = true
       try {
-        const data = { ...this.formData }
+        const data = {
+          userId: this.formData.userId,
+          productId: this.formData.productId,
+          quantity: this.formData.quantity,
+          status: this.formData.status,
+          paymentType: this.formData.paymentType
+        }
+
         if (this.editingId) {
-          await axios.put(`/api/orders/${this.editingId}`, data)
-          ElMessage.success('订单更新成功')
+          console.log('[Order] 更新订单:', this.editingId, data)
+          const res = await axios.put(`/api/orders/${this.editingId}`, data)
+          console.log('[Order] 更新响应:', res.data)
+          ElMessage.success('✅ 订单更新成功')
         } else {
-          await axios.post('/api/orders', data)
-          ElMessage.success('订单创建成功')
+          console.log('[Order] 创建订单:', data)
+          const res = await axios.post('/api/orders', data)
+          console.log('[Order] 创建响应:', res.data)
+          if (res.data && res.data.data) {
+            ElMessage.success(`🎉 订单创建成功！订单编号：${res.data.data.orderNo}`)
+          } else {
+            ElMessage.success('✅ 订单创建成功')
+          }
         }
         this.dialogVisible = false
         this.loadOrders()
       } catch (e) {
-        console.error('[Order] 提交失败:', e.message)
-        ElMessage.error(e.response?.data?.message || '操作失败，请重试')
+        console.error('[Order] ❌ 提交失败:', e.response?.data || e.message)
+        const errorMsg = e.response?.data?.message || e.message || '操作失败，请重试'
+        ElMessage.error('❌ ' + errorMsg)
       } finally {
         this.submitLoading = false
       }
@@ -437,33 +501,23 @@ export default {
     getStatusText(statusCode) {
       const map = {
         0: '待付款',
-        1: '待发货',
-        2: '待收货',
-        3: '已完成',
-        4: '已取消',
-        5: '售后处理',
-        'pending': '待付款',
-        'paid': '待发货',
-        'shipping': '待收货',
-        'completed': '已完成',
-        'cancelled': '已取消'
+        1: '已支付',
+        2: '待发货',
+        3: '已发货',
+        4: '已完成',
+        5: '已取消'
       }
       return map[statusCode] || map[String(statusCode)] || '未知'
     },
 
     getStatusType(status) {
       const types = {
-        0: 'warning',
-        1: 'primary',
-        2: '',
-        3: 'success',
-        4: 'info',
-        5: 'danger',
-        '待付款': 'warning',
-        '待发货': 'primary',
-        '待收货': '',
-        '已完成': 'success',
-        '已取消': 'info'
+        0: 'warning',   // 待付款 - 橙色
+        1: 'primary',   // 已支付 - 蓝色
+        2: '',          // 待发货 - 默认
+        3: '',          // 已发货 - 默认
+        4: 'success',   // 已完成 - 绿色
+        5: 'info'       // 已取消 - 灰色
       }
       return types[status] || types[this.getStatusText(status)] || 'default'
     }
@@ -600,6 +654,8 @@ export default {
 
 .price-text { font-size: 13px; font-weight: 500; color: #1e293b; }
 .amount-text { font-size: 14px; font-weight: 700; color: #dc2626; }
+
+.pay-amount-text { font-size: 14px; font-weight: 600; color: #059669; }
 
 .action-btn {
   color: #ea580c; border-color: #fef3c7;

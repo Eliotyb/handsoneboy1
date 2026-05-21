@@ -26,14 +26,14 @@
         </div>
 
         <div class="filter-bar">
-          <el-select v-model="filterCategory" placeholder="选择分类" class="filter-select">
+          <el-select v-model="filterCategory" placeholder="选择分类" class="filter-select" @change="handleFilterChange">
             <el-option label="全部" value="" />
-            <el-option label="数码产品" value="digital" />
-            <el-option label="服饰鞋包" value="fashion" />
-            <el-option label="食品饮料" value="food" />
-            <el-option label="美妆护肤" value="beauty" />
+            <el-option label="数码产品" value="数码产品" />
+            <el-option label="服饰鞋包" value="服饰鞋包" />
+            <el-option label="食品饮料" value="食品饮料" />
+            <el-option label="美妆护肤" value="美妆护肤" />
           </el-select>
-          <el-select v-model="filterStatus" placeholder="选择状态" class="filter-select">
+          <el-select v-model="filterStatus" placeholder="选择状态" class="filter-select" @change="handleFilterChange">
             <el-option label="全部" value="" />
             <el-option label="上架" value="active" />
             <el-option label="下架" value="inactive" />
@@ -41,11 +41,11 @@
           <el-date-picker v-model="filterDate" type="date" placeholder="选择日期" class="filter-date" />
         </div>
 
-        <el-table :data="products" border class="product-table">
+        <el-table :data="products" border class="product-table" v-loading="loading">
           <el-table-column prop="id" label="ID" width="80" />
           <el-table-column label="商品图片" width="120">
             <template #default="scope">
-              <img :src="scope.row.image" class="product-image" />
+              <img :src="scope.row.image || 'https://via.placeholder.com/60x60?text=No+Image'" class="product-image" @error="handleImageError($event)" />
             </template>
           </el-table-column>
           <el-table-column prop="name" label="商品名称" />
@@ -72,7 +72,13 @@
         </el-table>
 
         <div class="pagination-bar">
-          <el-pagination layout="prev, pager, next, jumper" :total="100" />
+          <el-pagination
+            layout="prev, pager, next, jumper"
+            :total="pagination.total"
+            :current-page="pagination.currentPage"
+            :page-size="pagination.pageSize"
+            @current-change="handlePageChange"
+          />
         </div>
       </div>
 
@@ -122,6 +128,7 @@ export default {
       filterCategory: '',
       filterStatus: '',
       filterDate: '',
+      loading: false,
       productForm: {
         name: '',
         category: '',
@@ -129,32 +136,155 @@ export default {
         stock: 0,
         description: ''
       },
-      products: [
-        { id: 1, name: 'iPhone 15 Pro', category: '数码产品', price: 7999, stock: 100, sales: 3256, status: 'active', image: 'https://images.unsplash.com/photo-1592750435968-9a8e1b5b84f2?w=200&h=200&fit=crop', createTime: '2024-01-15 10:30:00' },
-        { id: 2, name: 'AirPods Pro 2', category: '数码产品', price: 1899, stock: 200, sales: 1847, status: 'active', image: 'https://images.unsplash.com/photo-1505740420928-5e560c06d30e?w=200&h=200&fit=crop', createTime: '2024-01-14 09:15:00' },
-        { id: 3, name: 'Nike运动鞋', category: '服饰鞋包', price: 899, stock: 500, sales: 5621, status: 'active', image: 'https://images.unsplash.com/photo-1542291026-7eec264c27ff?w=200&h=200&fit=crop', createTime: '2024-01-13 14:20:00' },
-        { id: 4, name: '雅诗兰黛面霜', category: '美妆护肤', price: 599, stock: 300, sales: 2847, status: 'inactive', image: 'https://images.unsplash.com/photo-1620916566398-37f467252540?w=200&h=200&fit=crop', createTime: '2024-01-12 11:00:00' },
-        { id: 5, name: '可口可乐礼盒', category: '食品饮料', price: 68, stock: 1000, sales: 8934, status: 'active', image: 'https://images.unsplash.com/photo-1554866585-cd9485f8ff4f?w=200&h=200&fit=crop', createTime: '2024-01-11 16:45:00' }
-      ]
+      products: [],
+      pagination: {
+        currentPage: 1,
+        pageSize: 10,
+        total: 0
+      }
     }
   },
+  mounted() {
+    this.loadProducts()
+  },
   methods: {
+    handleImageError(event) {
+      event.target.src = 'https://via.placeholder.com/60x60?text=No+Image'
+    },
+
+    async loadProducts() {
+      this.loading = true
+      try {
+        const params = {
+          page: this.pagination.currentPage,
+          pageSize: this.pagination.pageSize
+        }
+
+        if (this.filterCategory && this.filterCategory !== '') {
+          params.category = this.filterCategory
+        }
+        if (this.filterStatus && this.filterStatus !== '') {
+          params.status = this.filterStatus
+        }
+
+        const res = await axios.get('/api/products', { params })
+        console.log('[Product] API响应:', res.data)
+        console.log('[Product] 响应类型:', typeof res.data?.data, Array.isArray(res.data?.data))
+
+        if (res && res.data) {
+          let apiData = res.data.data
+          let productList = []
+          let totalCount = 0
+
+          // 兼容两种数据格式：
+          // 格式1: 分页对象 { records: [], total: N }
+          // 格式2: 直接数组 [{}, {}, ...]
+          if (Array.isArray(apiData)) {
+            console.log('[Product] 检测到数组格式，长度:', apiData.length)
+            productList = apiData
+            totalCount = apiData.length
+          } else if (apiData && typeof apiData === 'object') {
+            console.log('[Product] 检测到分页对象格式')
+            // 尝试多种可能的字段名
+            productList = apiData.records || apiData.list || apiData.items || []
+            totalCount = apiData.total || apiData.count || productList.length
+          }
+
+          console.log('[Product] 解析结果 - 商品数量:', productList.length, '总数:', totalCount)
+
+          if (productList.length > 0) {
+            this.products = productList.map(item => ({
+              id: item.id,
+              name: item.name || '未命名商品',
+              category: item.category || '其他',
+              price: parseFloat(item.price) || 0,
+              stock: item.stock || 0,
+              sales: item.sales || 0,
+              status: item.status === 1 ? 'active' : (item.status === 0 ? 'inactive' : 'active'),
+              image: item.image || '',
+              description: item.description || '',
+              createTime: item.createTime ? new Date(item.createTime).toLocaleString('zh-CN') : '-'
+            }))
+            this.pagination.total = totalCount
+            console.log('[Product] ✅ 成功加载', this.products.length, '条商品')
+            console.log('[Product] 商品列表:', this.products.map(p => p.name + ' ¥' + p.price))
+          } else {
+            console.warn('[Product] ⚠️ 解析后的商品列表为空')
+            this.products = []
+            this.pagination.total = 0
+          }
+        } else {
+          console.error('[Product] ❌ 响应数据为空或格式异常')
+          this.products = []
+        }
+      } catch (e) {
+        console.error('[Product] ❌ 加载失败:', e.message)
+        ElMessage.error('加载商品数据失败：' + e.message)
+        this.products = []
+      } finally {
+        this.loading = false
+      }
+    },
+
+    handleFilterChange() {
+      this.pagination.currentPage = 1
+      this.loadProducts()
+    },
+
+    handlePageChange(page) {
+      this.pagination.currentPage = page
+      this.loadProducts()
+    },
+
     saveProduct() {
       if (!this.productForm.name) {
         ElMessage.error('请输入商品名称')
         return
       }
-      this.showAddModal = false
-      ElMessage.success('商品添加成功')
-      this.productForm = { name: '', category: '', price: 0, stock: 0, description: '' }
+
+      const submitData = {
+        ...this.productForm,
+        status: 1,
+        originalPrice: this.productForm.price * 1.1
+      }
+
+      axios.post('/api/products', submitData)
+        .then(() => {
+          this.showAddModal = false
+          ElMessage.success('商品添加成功')
+          this.productForm = { name: '', category: '', price: 0, stock: 0, description: '' }
+          this.loadProducts()
+        })
+        .catch(e => {
+          console.error('[Product] 添加失败:', e.message)
+          ElMessage.error('添加失败：' + (e.response?.data?.message || e.message))
+        })
     },
+
     editProduct(row) {
-      ElMessage.info(`编辑商品: ${row.name}`)
+      this.productForm = {
+        name: row.name,
+        category: row.category,
+        price: row.price,
+        stock: row.stock,
+        description: row.description
+      }
+      this.editingId = row.id
+      this.showAddModal = true
+      this.dialogTitle = '编辑商品'
     },
+
     deleteProduct(row) {
       ElMessageBox.confirm('确定删除此商品吗？', '提示', { type: 'warning' })
         .then(() => {
-          ElMessage.success('删除成功')
+          axios.delete(`/api/products/${row.id}`)
+            .then(() => {
+              ElMessage.success('删除成功')
+              this.loadProducts()
+            })
+            .catch(e => {
+              ElMessage.error('删除失败：' + e.message)
+            })
         }).catch(() => {})
     }
   }

@@ -20,19 +20,19 @@ public class SeckillActivityController {
 
     @GetMapping
     public Result<Page<SeckillActivity>> list(
-            @RequestParam(defaultValue = "1") Integer pageNum,
+            @RequestParam(defaultValue = "1") Integer page,
             @RequestParam(defaultValue = "10") Integer pageSize,
             @RequestParam(required = false) Integer status) {
-        
+
         if (status != null) {
             List<SeckillActivity> activities = seckillActivityService.findByStatus(status);
-            Page<SeckillActivity> page = new Page<>(pageNum, pageSize);
-            page.setRecords(activities);
-            page.setTotal(activities.size());
-            return Result.success(page);
+            Page<SeckillActivity> pageObj = new Page<>(page, pageSize);
+            pageObj.setRecords(activities);
+            pageObj.setTotal(activities.size());
+            return Result.success(pageObj);
         }
-        
-        return Result.success(seckillActivityService.findAll(pageNum, pageSize));
+
+        return Result.success(seckillActivityService.findAll(page, pageSize));
     }
 
     @GetMapping("/active")
@@ -91,6 +91,15 @@ public class SeckillActivityController {
     @DeleteMapping
     public Result<Void> batchDelete(@RequestBody List<Long> ids) {
         if (seckillActivityService.deleteByIds(ids)) {
+            return Result.success(null);
+        }
+        return Result.error("批量删除失败");
+    }
+
+    @PostMapping("/batch-delete")
+    public Result<Void> batchDeletePost(@RequestBody Map<String, List<Long>> request) {
+        List<Long> ids = request.get("ids");
+        if (ids != null && seckillActivityService.deleteByIds(ids)) {
             return Result.success(null);
         }
         return Result.error("批量删除失败");
