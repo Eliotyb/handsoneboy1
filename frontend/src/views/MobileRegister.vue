@@ -288,7 +288,7 @@ export default {
           console.error('[注册页] GPS定位失败:', error.code, error.message)
           
           let errorMsg = '定位失败'
-          switch (error.code) {
+          switch(error.code) {
             case error.PERMISSION_DENIED:
               errorMsg = '用户拒绝了定位请求'
               break
@@ -296,17 +296,42 @@ export default {
               errorMsg = '无法获取位置信息'
               break
             case error.TIMEOUT:
-              errorMsg = '定位请求超时'
+              errorMsg = '定位请求超时，使用默认位置'
               break
             default:
               errorMsg = '定位失败: ' + error.message
           }
           
-          ElMessage.warning('⚠️ ' + errorMsg + '，请手动输入地址或点击地图选点')
+          ElMessage.warning('⚠️ ' + errorMsg)
           
-          // 不再设置默认地址，让用户自己输入
-          this.selectedLocation.address = ''
-          this.registerForm.address = ''
+          // GPS失败时使用默认位置（重庆）并打开地图
+          const fallbackLat = 29.551317
+          const fallbackLng = 106.234000
+          
+          this.selectedLocation.lat = fallbackLat
+          this.selectedLocation.lng = fallbackLng
+          
+          if (!this.showMapPicker) {
+            this.showMapPicker = true
+          }
+          
+          this.$nextTick(() => {
+            setTimeout(() => {
+              // 尝试初始化地图
+              if (!this.map && typeof AMap !== 'undefined') {
+                this.initAMap(fallbackLng, fallbackLat)
+              } else if (!this.map && typeof L !== 'undefined') {
+                this.initMapWithLocation(fallbackLat, fallbackLng)
+              } else {
+                // 最终后备：显示静态地图
+                this.renderStaticMapImage(fallbackLat, fallbackLng)
+              }
+              
+              // 尝试解析默认位置的地址
+              this.reverseGeocode(fallbackLat, fallbackLng)
+            }, 500)
+          })
+          
           this.isLocating = false
         },
         {
