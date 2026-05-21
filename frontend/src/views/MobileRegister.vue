@@ -266,6 +266,14 @@ export default {
               } else if (!this.map && typeof L !== 'undefined') {
                 this.initMapWithLocation(latitude, longitude)
               }
+
+              // 最终后备：如果地图仍未初始化，显示静态地图图片
+              setTimeout(() => {
+                if (!this.map) {
+                  console.log('[注册页] 动态地图未加载，使用静态地图')
+                  this.renderStaticMapImage(latitude, longitude)
+                }
+              }, 1500)
             }, 300)
           })
 

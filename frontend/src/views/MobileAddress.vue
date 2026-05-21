@@ -537,62 +537,97 @@ export default {
         console.log(`[OpenStreetMap] 逆地理编码: ${lat}, ${lng}`)
 
         const response = await fetch(
-          `https://nominatim.openstreetmap.org/reverse?format=json&lat=${lat}&lon=${lng}&zoom=18&addressdetails=1&accept-language=zh-CN`,
-          { headers: { 'User-Agent': 'PulseVelocity/1.0' } }
+          `https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${lat}&lon=${lng}&zoom=18&addressdetails=1&accept-language=zh-CN,zh`,
+          { headers: { 'User-Agent': 'PulseVelocity/1.0 (https://example.com)' } }
         )
 
         if (response.ok) {
           const data = await response.json()
-          if (data && data.display_name) {
-            this.selectedLocation.address = data.display_name
-            this.addressForm.area = data.display_name
-            this.selectedLocation.name = data.display_name.split(',').slice(0, 2).join(',')
+          let displayName = data.display_name || ''
+          
+          if (data.address) {
+            const parts = [
+              data.address.road || data.address.pedestrian || '',
+              data.address.suburb || data.address.district || '',
+              data.address.city || data.address.county || data.address.town || '',
+              data.address.state || data.address.province || ''
+            ].filter(Boolean)
+            
+            if (parts.length > 0 && !displayName.includes('China')) {
+              displayName = parts.join(', ')
+            }
+          }
+          
+          if (displayName) {
+            this.selectedLocation.address = displayName
+            this.addressForm.area = displayName
+            this.selectedLocation.name = displayName.split(',').slice(0, 2).join(',')
 
             if (data.address) {
-              this.selectedLocation.province = data.address.state || ''
+              this.selectedLocation.province = data.address.state || data.address.province || ''
               this.selectedLocation.city = data.address.city || data.address.county || ''
               this.selectedLocation.district = data.address.suburb || data.address.town || ''
             }
 
-            console.log('[OpenStreetMap] ✅ 地址解析成功:', data.display_name)
+            console.log('[OpenStreetMap] ✅ 地址解析成功:', displayName)
+            ElMessage.success('✅ 地址解析成功！')
+          } else {
+            throw new Error('OSM返回空地址')
           }
+        } else {
+          throw new Error(`OSM请求失败: ${response.status}`)
         }
       } catch (error) {
-        console.error('[OpenStreetMap] ❌ 地址解析失败:', error)
-        this.selectedLocation.address = `纬度: ${lat.toFixed(6)}, 经度: ${lng.toFixed(6)}`
+        console.error('[OpenStreetMap] ❌ 地址解析失败:', error.message)
+        
+        const coordStr = `${lat.toFixed(6)}, ${lng.toFixed(6)}`
+        this.selectedLocation.address = `📍 坐标位置 (${coordStr})`
         this.addressForm.area = this.selectedLocation.address
+        
+        this.renderStaticMapInContainer(lat, lng)
+        ElMessage.warning('⚠️ 已获取坐标，显示静态地图')
       }
     },
 
-    // 显示地图错误状态
-    showMapError(errorMsg = '') {
+    renderStaticMapInContainer(lat, lng) {
       const container = document.getElementById('mapContainer')
       if (!container) return
       
+      const osmUrl = `https://staticmap.openstreetmap.de/staticmap.php?center=${lat},${lng}&zoom=17&size=600x800&markers=${lat},${lng},red|${lat},${lng},lightblue`
+      
       container.innerHTML = `
-        <div style="width:100%;height:100vh;background:linear-gradient(135deg,#fef3c7 0%,#fde68a 100%);display:flex;flex-direction:column;align-items:center;justify-content:center;padding:40px;text-align:center;">
-          <div style="font-size:64px;margin-bottom:20px;">🗺️</div>
-          <h2 style="font-size:22px;color:#92400e;font-weight:700;margin-bottom:12px;">地图加载失败</h2>
-          <p style="font-size:14px;color:#b45309;margin-bottom:8px;max-width:300px;line-height:1.6;">${errorMsg || '高德地图 API 加载失败，请检查网络连接或刷新页面重试'}</p>
-          <div style="margin-top:24px;display:flex;gap:12px;">
-            <button onclick="location.reload()" style="padding:12px 28px;background:#ea580c;color:white;border:none;border-radius:10px;font-size:15px;font-weight:600;cursor:pointer;box-shadow:0 4px 12px rgba(234,88,12,0.3);">
-              🔄 刷新页面
-            </button>
-            <button onclick="window.open('https://console.amap.com/dev/key/app','_blank')" style="padding:12px 20px;background:white;color:#ea580c;border:2px solid #ea580c;border-radius:10px;font-size:14px;font-weight:600;cursor:pointer;">
-              检查API Key
-            </button>
+        <div style="width:100%;height:100vh;position:relative;background:#f8fafc;">
+          <img 
+            src="${osmUrl}" 
+            alt="位置地图" 
+            style="width:100%;height:100%;object-fit:cover;cursor:pointer;"
+            onclick="window.open('https://www.openstreetmap.org/?mlat=${lat}&mlon=${lng}&zoom=17', '_blank')"
+            onerror="this.onerror=null;this.src='https://api.mapbox.com/styles/v1/mapbox/streets-v11/static/${lng},${lat},15,0/600x800?access_token=pk.eyJ1IjoibWFwYm94IiwiYSI6ImNpejY4NXVycTA2emYxbXBheHFqGg'"
+          />
+          <div style="position:absolute;bottom:20px;left:16px;right:16px;background:rgba(255,255,255,0.95);padding:14px 18px;border-radius:14px;font-size:14px;color:#374151;font-weight:600;box-shadow:0 4px 20px rgba(0,0,0,0.12);backdrop-filter:blur(10px);z-index:10;">
+            📍 ${this.selectedLocation.address || '位置已锁定'}
           </div>
-          <div style="margin-top:32px;padding:16px 20px;background:rgba(255,255,255,0.7);border-radius:12px;max-width:320px;">
-            <p style="font-size:12px;color:#78716c;line-height:1.6;">
-              💡 <strong>调试提示：</strong><br>
-              1. 按 F12 打开控制台<br>
-              2. 查看是否有红色错误信息<br>
-              3. 确认网络连接正常<br>
-              4. 检查高德 API Key 是否有效
-            </p>
+          <div style="position:absolute;top:16px;right:16px;background:rgba(234,88,12,0.92);color:white;padding:6px 16px;border-radius:20px;font-size:12px;font-weight:700;box-shadow:0 2px 10px rgba(234,88,12,0.3);z-index:10;">
+            已定位 ✓
+          </div>
+          <div style="position:absolute;top:16px;left:16px;z-index:10;">
+            <button onclick="window.location.reload()" style="padding:8px 16px;background:white;color:#374151;border:none;border-radius:10px;font-size:13px;font-weight:600;cursor:pointer;box-shadow:0 2px 8px rgba(0,0,0,0.1);">
+              🔄 刷新地图
+            </button>
           </div>
         </div>
       `
+    },
+
+    // 显示地图错误状态 - 降级为静态地图
+    showMapError(errorMsg = '') {
+      console.warn('[地址页] 地图加载异常:', errorMsg)
+      
+      const lat = this.selectedLocation.lat || 29.551317
+      const lng = this.selectedLocation.lng || 106.234000
+      
+      this.isLoading = false
+      this.renderStaticMapInContainer(lat, lng)
     },
 
     // 处理地图点击
@@ -853,7 +888,8 @@ export default {
         this.selectedLocation.address = `📍 坐标位置 (${coordStr})`
         this.addressForm.area = this.selectedLocation.address
         
-        ElMessage.warning('⚠️ 已获取坐标，可手动输入详细地址')
+        this.renderStaticMapInContainer(lat, lng)
+        ElMessage.warning('⚠️ 已获取坐标，显示静态地图')
       }
     },
 
