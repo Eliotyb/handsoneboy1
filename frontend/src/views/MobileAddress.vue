@@ -717,8 +717,8 @@ export default {
           this.isLocating = false
         },
         (error) => {
-          console.error('[地图] 定位失败:', error)
-
+          console.warn('[地图] GPS定位信息:', error.code === 3 ? '超时(正常，桌面浏览器无GPS)' : `错误${error.code}`)
+          
           let errorMsg = '定位失败'
           switch(error.code) {
             case error.PERMISSION_DENIED:

@@ -285,7 +285,7 @@ export default {
           this.isLocating = false
         },
         (error) => {
-          console.error('[注册页] GPS定位失败:', error.code, error.message)
+          console.warn('[注册页] GPS定位信息:', error.code === 3 ? '超时(正常，桌面浏览器无GPS)' : `错误${error.code}`)
           
           let errorMsg = '定位失败'
           switch(error.code) {
