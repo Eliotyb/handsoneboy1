@@ -722,43 +722,138 @@ export default {
       )
     },
 
-    // 逆地理编码（使用高德 API）
+    // 逆地理编码（高德/OSM/腾讯 三重降级）
     async reverseGeocode(lng, lat) {
+      console.log(`[地址页] 开始逆地理编码: ${lat}, ${lng}`)
+      let addressResolved = false
+
       try {
+        // 方案1: 高德地图API（优先）
         if (typeof AMap !== 'undefined') {
-          const geocoder = new AMap.Geocoder({ city: '全国' })
-          
-          const result = await new Promise((resolve, reject) => {
-            geocoder.getAddress([lng, lat], (status, result) => {
-              if (status === 'complete') {
-                resolve(result)
-              } else {
-                reject(new Error('地理编码失败'))
-              }
+          console.log('[地址页] 尝试高德地图API...')
+          try {
+            const geocoder = new AMap.Geocoder({ city: '全国' })
+            
+            const result = await new Promise((resolve, reject) => {
+              geocoder.getAddress([lng, lat], (status, result) => {
+                if (status === 'complete' && result.regeocode) {
+                  resolve(result)
+                } else {
+                  reject(new Error('高德返回空'))
+                }
+              })
             })
-          })
 
-          if (result && result.regeocode) {
-            const address = result.regeocode
-            
-            this.selectedLocation.address = address.formattedAddress
-            this.addressForm.area = address.formattedAddress
-            this.selectedLocation.name = address.formattedAddress.split(',').slice(0, 2).join(',')
-            
-            if (address.addressComponent) {
-              const comp = address.addressComponent
-              this.selectedLocation.province = comp.province || ''
-              this.selectedLocation.city = comp.city || ''
-              this.selectedLocation.district = comp.district || ''
+            if (result && result.regeocode) {
+              const addr = result.regeocode.formattedAddress
+              this.selectedLocation.address = addr
+              this.addressForm.area = addr
+              this.selectedLocation.name = addr.split(',').slice(0, 2).join(',')
+              
+              if (result.regeocode.addressComponent) {
+                const comp = result.regeocode.addressComponent
+                this.selectedLocation.province = comp.province || ''
+                this.selectedLocation.city = comp.city || ''
+                this.selectedLocation.district = comp.district || ''
+              }
+              
+              console.log('[地址页] ✅ 高德解析成功:', addr)
+              addressResolved = true
             }
-
-            console.log('[高德地图] 地址解析成功:', address.formattedAddress)
+          } catch (e) {
+            console.warn('[地址页] 高德API失败:', e.message)
           }
         }
+
+        // 方案2: OpenStreetMap Nominatim（备用）
+        if (!addressResolved) {
+          console.log('[地址页] 尝试Nominatim (OSM)...')
+          try {
+            const response = await fetch(
+              `https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${lat}&lon=${lng}&zoom=18&addressdetails=1&accept-language=zh-CN,zh`,
+              { headers: { 'User-Agent': 'PulseVelocity/1.0 (https://example.com)' } }
+            )
+            
+            if (response.ok) {
+              const data = await response.json()
+              let displayName = data.display_name || ''
+              
+              if (data.address) {
+                const parts = [
+                  data.address.road || data.address.pedestrian || '',
+                  data.address.suburb || data.address.district || '',
+                  data.address.city || data.address.county || data.address.town || '',
+                  data.address.state || data.address.province || ''
+                ].filter(Boolean)
+                
+                if (parts.length > 0) {
+                  displayName = parts.join(', ')
+                }
+              }
+              
+              if (displayName) {
+                this.selectedLocation.address = displayName
+                this.addressForm.area = displayName
+                this.selectedLocation.name = displayName
+                
+                if (data.address) {
+                  this.selectedLocation.province = data.address.state || data.address.province || ''
+                  this.selectedLocation.city = data.address.city || data.address.county || ''
+                  this.selectedLocation.district = data.address.suburb || data.address.town || ''
+                }
+                
+                console.log('[地址页] ✅ Nominatim解析成功:', displayName)
+                addressResolved = true
+              }
+            }
+          } catch (e) {
+            console.warn('[地址页] Nominatim失败:', e.message)
+          }
+        }
+
+        // 方案3: 腾讯地图API（第三备选）
+        if (!addressResolved) {
+          console.log('[地址页] 尝试腾讯地图API...')
+          try {
+            const response = await fetch(
+              `https://apis.map.qq.com/ws/geocoder/v1/?location=${lat},${lng}&key=UUBZ-Q3TK-323V-VLAI-EW3P-KXKFQ5B4&get_poi=1`
+            )
+            
+            if (response.ok) {
+              const data = await response.json()
+              if (data.status === 0 && data.result && data.result.address) {
+                const addr = data.result.address
+                this.selectedLocation.address = addr
+                this.addressForm.area = addr
+                
+                if (data.result.address_component) {
+                  const comp = data.result.address_component
+                  this.selectedLocation.province = comp.province || ''
+                  this.selectedLocation.city = comp.city || ''
+                  this.selectedLocation.district = comp.district || ''
+                }
+                
+                console.log('[地址页] ✅ 腾讯地图解析成功:', addr)
+                addressResolved = true
+              }
+            }
+          } catch (e) {
+            console.warn('[地址页] 腾讯地图失败:', e.message)
+          }
+        }
+
+        if (!addressResolved) {
+          throw new Error('所有地理编码服务均失败')
+        }
+
       } catch (error) {
-        console.error('[高德地图] 地址解析失败:', error)
-        this.selectedLocation.address = `纬度 ${lat.toFixed(4)}, 经度 ${lng.toFixed(4)}`
+        console.error('[地址页] ❌ 地址解析失败:', error.message)
+        
+        const coordStr = `${lat.toFixed(6)}, ${lng.toFixed(6)}`
+        this.selectedLocation.address = `📍 坐标位置 (${coordStr})`
         this.addressForm.area = this.selectedLocation.address
+        
+        ElMessage.warning('⚠️ 已获取坐标，可手动输入详细地址')
       }
     },
 
